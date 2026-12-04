@@ -127,10 +127,12 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
     }
 
     /// The sandboxed app cannot hand a web link to the YouTube Music app (macOS refuses links to apps
-    /// that don't declare web links, for sandboxed callers only), so this helper does it, using Chrome's
-    /// own way of opening an address inside an installed Chrome app.
+    /// that don't declare web links, for sandboxed callers only), so this helper does it.
     /// It only ever opens `https://music.youtube.com/watch?v=<song id>`, never any other address.
-    /// The old YouTube Music app is closed first, so a new song replaces the old one instead of playing with it.
+    ///
+    /// If the YouTube Music window is already open, it is pointed at the new song in place, using
+    /// Chrome's scripting. Otherwise (first song, or Chrome scripting isn't allowed) any old YouTube Music
+    /// app is closed and Chrome opens the song in a fresh one, so only one player ever exists.
     /// Once the song is playing, the app is hidden so it doesn't sit on the user's screen.
     @objc func openYouTubeMusicSong(videoID: String, appBundleID: String, restoreFocusTo: String, with reply: @escaping (Bool) -> Void) {
         let chromeAppPrefix = "com.google.Chrome.app."
@@ -147,10 +149,15 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
             reply(false)
             return
         }
-        let chromeArguments = [
-            "--app-id=\(appID)",
-            "--app-launch-url-for-shortcuts-menu-item=https://music.youtube.com/watch?v=\(videoID)",
-        ]
+        let songURL = "https://music.youtube.com/watch?v=\(videoID)"
+        let chromeIsRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.google.Chrome").isEmpty
+
+        // Best case: the window is already open. Point it at the new song, with no restart.
+        if chromeIsRunning, let previousTitle = Self.openSongInExistingWindow(songURL) {
+            reply(true)
+            Self.hideWhenPlaying(appBundleID: appBundleID, restoreFocusTo: restoreFocusTo, previousTitle: previousTitle)
+            return
+        }
 
         // Opening a song in an app that is already open makes a second window, and both would play.
         // Close the old YouTube Music app first so there is only ever one player.
@@ -164,7 +171,7 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
             if kill(app.processIdentifier, 0) == 0 { app.forceTerminate() }
         }
 
-        let chromeIsRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.google.Chrome").isEmpty
+        let chromeArguments = ["--app-id=\(appID)", "--app-launch-url-for-shortcuts-menu-item=\(songURL)"]
         let started: Bool
         if chromeIsRunning {
             // Running Chrome again hands the request to the Chrome that is already open, then exits.
@@ -180,26 +187,87 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
         }
         reply(started)
         guard started else { return }
+        Self.hideWhenPlaying(appBundleID: appBundleID, restoreFocusTo: restoreFocusTo, previousTitle: nil)
+    }
 
-        // The YouTube Music app opens a window and takes the screen, and it only starts the song once
-        // that window is up. So: wait until the song is really playing, then hide the app (the music
-        // keeps playing) and hand the screen back to the app the user was in.
+    // MARK: - YouTube Music window handling
+
+    private static let noWindowMarker = "<<no-window>>"
+
+    /// Points an already-open YouTube Music window at `url`. Returns the title it had before, or nil if
+    /// there is no such window or Chrome's scripting isn't allowed (the caller then opens a new window).
+    private static func openSongInExistingWindow(_ url: String) -> String? {
+        let output = runAppleScript("""
+        tell application "Google Chrome"
+            repeat with w in windows
+                set t to active tab of w
+                if (URL of t) starts with "https://music.youtube.com/" then
+                    set previousTitle to title of t
+                    set URL of t to "\(url)"
+                    return previousTitle
+                end if
+            end repeat
+            return "\(noWindowMarker)"
+        end tell
+        """)
+        guard let output, output != noWindowMarker else { return nil }
+        return output
+    }
+
+    private static func currentSongTitle() -> String? {
+        runAppleScript("""
+        tell application "Google Chrome"
+            repeat with w in windows
+                set t to active tab of w
+                if (URL of t) starts with "https://music.youtube.com/" then return title of t
+            end repeat
+            return ""
+        end tell
+        """)
+    }
+
+    /// Runs a script with a short time limit, so a permission prompt left unanswered can't stall playback.
+    private static func runAppleScript(_ body: String) -> String? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        process.arguments = ["-e", "with timeout of 8 seconds\n\(body)\nend timeout"]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+        } catch {
+            return nil
+        }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else { return nil }
+        return String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// The YouTube Music app takes the screen when it opens a song, and only starts the song once its window
+    /// is up. So: wait until the song is really playing, then hide the app (the music keeps playing) and
+    /// hand the screen back to the app the user was in.
+    private static func hideWhenPlaying(appBundleID: String, restoreFocusTo: String, previousTitle: String?) {
         // Without this, macOS may stop this helper as idle before the app has been hidden.
         ProcessInfo.processInfo.disableSuddenTermination()
         DispatchQueue.global().async {
             defer { ProcessInfo.processInfo.enableSuddenTermination() }
-            let launchedAt = Date()
-            while Date().timeIntervalSince(launchedAt) < 25 {
+            let startedAt = Date()
+            while Date().timeIntervalSince(startedAt) < 25 {
                 Thread.sleep(forTimeInterval: 0.25)
+                let elapsed = Date().timeIntervalSince(startedAt)
                 // Under about 2.5 seconds, audio is more likely something else playing in Chrome.
-                guard Date().timeIntervalSince(launchedAt) >= 2.5, Self.chromeIsPlayingAudio() else { continue }
+                guard elapsed >= 2.5, chromeIsPlayingAudio() else { continue }
+                // Switching in place: the old song keeps sounding until the new page has loaded.
+                if let previousTitle, elapsed < 6, currentSongTitle() == previousTitle { continue }
                 guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: appBundleID).first else { return }
-                if Self.hasVisibleWindow(processID: app.processIdentifier) {
+                if hasVisibleWindow(processID: app.processIdentifier) {
                     app.hide()       // it ignores this for a moment while it is still starting, so keep trying
                     continue
                 }
                 let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
-                if !restoreFocusTo.isEmpty, front != restoreFocusTo { _ = Self.run(["-b", restoreFocusTo]) }
+                if !restoreFocusTo.isEmpty, front != restoreFocusTo { _ = run(["-b", restoreFocusTo]) }
                 return
             }
         }

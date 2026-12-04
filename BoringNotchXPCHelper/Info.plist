@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Cadence uses Chrome's scripting to switch songs in the YouTube Music window without opening a new one.</string>
 	<key>XPCService</key>
 	<dict>
 		<key>ServiceType</key>

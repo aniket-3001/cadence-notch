@@ -129,7 +129,7 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
     /// that don't declare web links, for sandboxed callers only), so this helper does it, using Chrome's
     /// own way of opening an address inside an installed Chrome app.
     /// It only ever opens `https://music.youtube.com/watch?v=<song id>`, never any other address.
-    /// Opening it again reuses the same window, so a new song replaces the old one.
+    /// The old YouTube Music app is closed first, so a new song replaces the old one instead of playing with it.
     @objc func openYouTubeMusicSong(videoID: String, appBundleID: String, restoreFocusTo: String, with reply: @escaping (Bool) -> Void) {
         let chromeAppPrefix = "com.google.Chrome.app."
         let bundleIDPattern = "^[A-Za-z0-9.-]+$"
@@ -149,6 +149,18 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
             "--app-id=\(appID)",
             "--app-launch-url-for-shortcuts-menu-item=https://music.youtube.com/watch?v=\(videoID)",
         ]
+
+        // Opening a song in an app that is already open makes a second window, and both would play.
+        // Close the old YouTube Music app first so there is only ever one player.
+        for app in NSRunningApplication.runningApplications(withBundleIdentifier: appBundleID) {
+            app.terminate()
+            var waited = 0.0
+            while kill(app.processIdentifier, 0) == 0 && waited < 3 {
+                Thread.sleep(forTimeInterval: 0.1)
+                waited += 0.1
+            }
+            if kill(app.processIdentifier, 0) == 0 { app.forceTerminate() }
+        }
 
         let chromeIsRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.google.Chrome").isEmpty
         let started: Bool

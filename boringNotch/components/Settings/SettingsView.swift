@@ -632,7 +632,7 @@ struct Media: View {
                     }
                 } else {
                     Text(
-                        "'Now Playing' was the only option on previous versions and works with all media apps."
+                        "'Now Playing' works with all media apps, including YouTube Music in a browser or web app. The 'YouTube Music' option only works with the Pear Desktop app (github.com/pear-devs/pear-desktop)."
                     )
                     .foregroundStyle(.secondary)
                     .font(.caption)

@@ -25,6 +25,7 @@ Cadence is free and open source (GPL-3.0). It is built on top of two great open-
 **Songs tab** (new in Cadence)
 - Search for a song or artist from the notch (the search-icon tab) and tap a result to play it. Pick a source at the top: **YouTube Music** or **Apple Music**
 - Plays in your YouTube Music app (the Chrome app from music.youtube.com), or in your browser if that isn't installed
+- The tab opens on whatever you're already listening to (YouTube Music or Apple Music), so you can add to it without switching. If nothing is playing it opens on the source you used last, and starting a song in one source pauses the other
 - Cadence only searches and starts the song. The music itself plays in YouTube Music
 - The **Apple Music** source searches only songs already in your Music library, and plays them in the Music app without bringing it to the front. It can't start songs from the wider Apple Music catalog: Apple only allows that for apps with a paid developer account. The first time, macOS asks whether Cadence may control Music
 - Spotify isn't supported: its search needs a login through a developer app of your own

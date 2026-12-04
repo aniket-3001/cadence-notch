@@ -79,7 +79,7 @@ final class RadioSearchModel: ObservableObject {
                 let stations = try await work()
                 guard !Task.isCancelled else { return }
                 self?.results = stations
-                self?.errorMessage = stations.isEmpty ? "No stations found" : nil
+                self?.errorMessage = stations.isEmpty ? "No stations match. This finds radio stations, not songs. Try a genre or station name." : nil
             } catch {
                 guard !Task.isCancelled else { return }
                 self?.results = []

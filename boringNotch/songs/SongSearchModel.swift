@@ -14,6 +14,8 @@ final class SongSearchModel: ObservableObject {
     @Published private(set) var errorMessage: String?
     /// The song last started from this tab, so its row can be highlighted.
     @Published private(set) var startedID: String?
+    /// Shown when a song couldn't be started.
+    @Published private(set) var notice: String?
 
     private var searchTask: Task<Void, Never>?
     private var typingTask: Task<Void, Never>?
@@ -42,7 +44,13 @@ final class SongSearchModel: ObservableObject {
 
     func play(_ song: SongResult) {
         startedID = song.id
-        YouTubeMusicLauncher.play(song)
+        notice = nil
+        Task { [weak self] in
+            if await !YouTubeMusicLauncher.play(song) {
+                self?.startedID = nil
+                self?.notice = "Couldn't open YouTube Music"
+            }
+        }
     }
 
     private func clear() {

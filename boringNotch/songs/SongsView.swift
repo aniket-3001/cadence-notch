@@ -21,9 +21,9 @@ struct SongsView: View {
                 .background(Capsule().fill(Color.white.opacity(0.12)))
                 .onChange(of: search.query) { _, _ in search.queryChanged() }
 
-                Text("Plays in YouTube Music")
+                Text(search.notice ?? "Plays in YouTube Music")
                     .font(.system(size: 10))
-                    .foregroundStyle(.gray)
+                    .foregroundStyle(search.notice == nil ? Color.gray : Color.red)
                     .lineLimit(1)
                     .fixedSize()
             }

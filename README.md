@@ -37,11 +37,14 @@ There are no prebuilt downloads yet, so build it from source.
 git clone https://github.com/aniket-3001/cadence-notch.git
 cd cadence-notch
 xcodebuild -project boringNotch.xcodeproj -scheme boringNotch -configuration Release \
-  -derivedDataPath build CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO build
+  -derivedDataPath build CODE_SIGN_IDENTITY="-" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="" \
+  ENABLE_HARDENED_RUNTIME=NO CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO build
 cp -R build/Build/Products/Release/Cadence.app /Applications/
 ```
 
 Then open **Cadence** from Spotlight or `/Applications`.
+
+Build with signing on, as above. Do not add `CODE_SIGNING_ALLOWED=NO`: that strips the app's entitlements, including the macOS sandbox, so the app would run with full access to your files.
 
 The app is not notarized by Apple (that needs a paid developer account), so macOS may warn about an unidentified developer on the first launch. If you built it yourself, you can open it with right-click → Open.
 
@@ -59,6 +62,16 @@ Cadence has no analytics or accounts. Its network requests are:
 
 - **Radio:** station searches go to [Radio Browser](https://www.radio-browser.info) (your search text and a "Cadence" user-agent), and starting a station sends that station's id there so the directory can rank popular stations. The audio itself streams straight from the station, and the track title is read from the same stream.
 - **Lyrics:** a lookup on [lrclib.net](https://lrclib.net) that sends the song title and artist, only when lyrics are shown.
+- **Music visualizer:** the default animation is downloaded from lottiefiles.com when it is shown (a plain request, nothing about you is sent).
+
+## Security
+
+- **Sandboxed.** The app runs in the macOS App Sandbox. It can use the network, but it cannot read your files except ones you pick, and it asks before using the camera or calendar.
+- **No secrets and no accounts.** No API keys or tokens are in the code, and Cadence stores nothing about you outside your own Mac (settings and favorites are kept in the app's container).
+- **No auto-update.** The updater is removed, so nothing replaces the app behind your back.
+- **Known trade-offs.** The notch uses private macOS window APIs (as Boring Notch does), the optional brightness helper runs outside the sandbox, and the app allows plain `http` because many radio stations only offer it. Builds from source are signed ad-hoc and are not notarized.
+
+To report a problem, see [SECURITY.md](SECURITY.md).
 
 ## Credits
 

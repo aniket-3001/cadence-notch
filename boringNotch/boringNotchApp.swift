@@ -281,6 +281,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        RadioMusicBridge.install()
 
         NotificationCenter.default.addObserver(
             self,

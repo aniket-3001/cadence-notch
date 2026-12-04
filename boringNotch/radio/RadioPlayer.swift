@@ -33,6 +33,9 @@ final class RadioPlayer: NSObject, ObservableObject {
     /// Called just before a station starts, so other music can be paused.
     var willStartPlaying: (() -> Void)?
 
+    /// When a station was last started by the user; used to decide what the timer's Music toggle controls.
+    private(set) var lastStartedAt: Date = .distantPast
+
     var isPlaying: Bool { state == .playing || state == .loading }
     /// True once the user has picked a station; the timer's Music toggle then controls radio.
     var hasSelection: Bool { station != nil }
@@ -68,6 +71,7 @@ final class RadioPlayer: NSObject, ObservableObject {
 
     func play(_ station: RadioStation) {
         willStartPlaying?()
+        lastStartedAt = Date()
         self.station = station
         nowPlaying = nil
         state = .loading

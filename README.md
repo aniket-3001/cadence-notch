@@ -22,6 +22,11 @@ Cadence is free and open source (GPL-3.0). It is built on top of two great open-
 - Shows the track that's playing, and keeps a list of favorite stations
 - Station data comes from the free, open [Radio Browser](https://www.radio-browser.info) directory
 
+**Songs tab** (new in Cadence)
+- Search YouTube Music for a song or artist from the notch (the search-icon tab) and tap a result to play it
+- Plays in your YouTube Music app (the Chrome app from music.youtube.com), or in your browser if that isn't installed
+- Cadence only searches and starts the song. The music itself plays in YouTube Music
+
 **Everything from Boring Notch**
 - Now-playing controls for Apple Music and Spotify, with album art
 - A file shelf, calendar view, camera mirror, and battery and volume HUDs in the notch
@@ -61,6 +66,7 @@ Cadence may ask for permission to control Music or Spotify, to read your calenda
 Cadence has no analytics or accounts. Its network requests are:
 
 - **Radio:** station searches go to [Radio Browser](https://www.radio-browser.info) (your search text and a "Cadence" user-agent), and starting a station sends that station's id there so the directory can rank popular stations. The audio itself streams straight from the station, and the track title is read from the same stream.
+- **Songs:** searches go to YouTube Music's public web search (your search text and a "Cadence" user-agent; no account or cookie). This is not an official API, so it could stop working. Picking a result opens it in your YouTube Music app.
 - **Lyrics:** a lookup on [lrclib.net](https://lrclib.net) that sends the song title and artist, only when lyrics are shown.
 - **Music visualizer:** the default animation is downloaded from lottiefiles.com when it is shown (a plain request, nothing about you is sent).
 

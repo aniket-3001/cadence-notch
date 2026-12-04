@@ -18,7 +18,7 @@ final class SongSearchModel: ObservableObject {
     @Published private(set) var notice: String?
 
     /// Where to search; remembered between launches.
-    @Published var source: SongSource = SongSource(rawValue: UserDefaults.standard.string(forKey: "songsSource") ?? "") ?? .youTubeMusic {
+    @Published var source: SongSource = SongSearchModel.initialSource() {
         didSet {
             guard source != oldValue else { return }
             UserDefaults.standard.set(source.rawValue, forKey: "songsSource")
@@ -28,6 +28,17 @@ final class SongSearchModel: ObservableObject {
             errorMessage = nil
             submit()
         }
+    }
+
+    /// What the tab should search first. Whatever is playing right now comes first, so you can
+    /// add to it without switching; otherwise the source you used last.
+    private static func initialSource() -> SongSource {
+        let music = MusicManager.shared
+        if music.isPlaying, let app = music.bundleIdentifier {
+            if app == "com.apple.Music" { return .appleMusicLibrary }
+            if app.hasPrefix("com.google.Chrome") { return .youTubeMusic }
+        }
+        return SongSource(rawValue: UserDefaults.standard.string(forKey: "songsSource") ?? "") ?? .youTubeMusic
     }
 
     private var searchTask: Task<Void, Never>?

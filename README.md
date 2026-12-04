@@ -26,6 +26,7 @@ Cadence is free and open source (GPL-3.0). It is built on top of two great open-
 - Search YouTube Music for a song or artist from the notch (the search-icon tab) and tap a result to play it
 - Plays in your YouTube Music app (the Chrome app from music.youtube.com), or in your browser if that isn't installed
 - Cadence only searches and starts the song. The music itself plays in YouTube Music
+- The first time you play a song, macOS may ask whether Cadence's helper can control Google Chrome. Allow it and the next song switches instantly in the same window. If you decline, songs still play, but the YouTube Music window is closed and reopened each time
 
 **Everything from Boring Notch**
 - Now-playing controls for Apple Music and Spotify, with album art
@@ -75,7 +76,7 @@ Cadence has no analytics or accounts. Its network requests are:
 - **Sandboxed.** The app runs in the macOS App Sandbox. It can use the network, but it cannot read your files except ones you pick, and it asks before using the camera or calendar.
 - **No secrets and no accounts.** No API keys or tokens are in the code, and Cadence stores nothing about you outside your own Mac (settings and favorites are kept in the app's container).
 - **No auto-update.** The updater is removed, so nothing replaces the app behind your back.
-- **Known trade-offs.** The notch uses private macOS window APIs (as Boring Notch does), the helper that runs outside the sandbox handles screen and keyboard brightness and opens YouTube Music songs (it only opens `music.youtube.com/watch?v=<song id>`), and the app allows plain `http` because many radio stations only offer it. Builds from source are signed ad-hoc and are not notarized.
+- **Known trade-offs.** The notch uses private macOS window APIs (as Boring Notch does), the helper that runs outside the sandbox handles screen and keyboard brightness and opens YouTube Music songs (it only opens `music.youtube.com/watch?v=<song id>`, and may ask to control Chrome for that), and the app allows plain `http` because many radio stations only offer it. Builds from source are signed ad-hoc and are not notarized.
 
 To report a problem, see [SECURITY.md](SECURITY.md).
 

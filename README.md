@@ -12,7 +12,7 @@ Cadence is free and open source (GPL-3.0). It is built on top of two great open-
 - Pomodoro timer with 25/5 and 50/10 presets and a long break after every few rounds
 - Start, pause, resume, skip and reset
 - Chimes when a focus session or a break ends (macOS system sounds)
-- Background sounds to focus to, played only during focus phases, with a volume slider
+- Background sounds to focus to (rain and forest recordings, plus brown, pink and white noise), played only during focus phases, with a volume slider
 - Daily stats: focus time and completed sessions
 
 **Everything from Boring Notch**
@@ -57,11 +57,13 @@ Cadence would not exist without:
 - **[Boring Notch](https://github.com/TheBoredTeam/boring.notch)** by TheBoredTeam and contributors (GPL-3.0). Cadence is a fork of it. The notch window, music controls, shelf, settings and most of the app come from Boring Notch.
 - **[Oak](https://github.com/jellydn/oak)** by Dung Huynh Duc (MIT). The Pomodoro cycle, timer and noise-generation design in `boringNotch/focus` are adapted from Oak.
 
+The rain and forest recordings are CC0 (public domain); their sources are listed in [`boringNotch/focus/Sounds/SOURCES.md`](boringNotch/focus/Sounds/SOURCES.md).
+
 Both projects' licences, and those of the libraries they use, are in [`THIRD_PARTY_LICENSES`](THIRD_PARTY_LICENSES) and [`LICENSE`](LICENSE). Cadence is not affiliated with or endorsed by either project.
 
 ## Roadmap
 
-- Recorded ambient sounds (rain, forest, café) from freely licensed sources
+- More recorded ambient sounds (café, lofi) from freely licensed sources
 - Desktop notifications when a session ends
 - Custom timer lengths
 - Tests for the timer logic

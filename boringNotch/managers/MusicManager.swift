@@ -210,6 +210,7 @@ class MusicManager: ObservableObject {
 
             if artworkChanged, let artwork = state.artwork {
                 self.updateArtwork(artwork)
+                self.upgradeYouTubeArtwork(for: state)
             } else if state.artwork == nil {
                 // Try to use app icon if no artwork but track changed
                 if let appIconImage = AppIconAsNSImage(for: state.bundleIdentifier) {
@@ -520,6 +521,39 @@ class MusicManager: ObservableObject {
 
         flipWorkItem = workItem
         DispatchQueue.main.async(execute: workItem)
+    }
+
+    private var artworkUpgradeTask: Task<Void, Never>?
+
+    /// macOS only passes on a 120-pixel cover for YouTube Music, which looks soft at this size. The page
+    /// itself knows a 544-pixel one, so when YouTube Music is playing, ask the helper for its address and
+    /// swap the sharper cover in. If Chrome's scripting isn't allowed, the small cover stays.
+    @MainActor
+    private func upgradeYouTubeArtwork(for state: PlaybackState) {
+        artworkUpgradeTask?.cancel()
+        guard state.bundleIdentifier == YouTubeMusicLauncher.chromeAppBundleID else { return }
+        let title = state.title
+        artworkUpgradeTask = Task { [weak self] in
+            for attempt in 0..<3 {
+                // Right after a song change the page can lag a moment behind macOS.
+                if attempt > 0 { try? await Task.sleep(for: .seconds(1)) }
+                guard !Task.isCancelled else { return }
+                guard let found = await XPCHelperClient.shared.youTubeMusicArtwork() else { return }
+                guard found.title == title else { continue }
+                guard let (data, response) = try? await URLSession.shared.data(from: found.url),
+                      (response as? HTTPURLResponse)?.statusCode == 200,
+                      data.count < 3_000_000,
+                      let image = NSImage(data: data),
+                      !Task.isCancelled
+                else { return }
+                await MainActor.run {
+                    guard let self, self.songTitle == title else { return }
+                    self.usingAppIconForArtwork = false
+                    self.updateAlbumArt(newAlbumArt: image)
+                }
+                return
+            }
+        }
     }
 
     private func updateArtwork(_ artworkData: Data) {

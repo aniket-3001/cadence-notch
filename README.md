@@ -29,6 +29,17 @@ Cadence is free and open source (GPL-3.0). It is built on top of two great open-
 - The first time you play a song, macOS may ask whether Cadence's helper can control Google Chrome. Allow it and the next song switches instantly in the same window. If you decline, songs still play, but the YouTube Music window is closed and reopened each time
 - Optional, for no window flash at all: in Chrome, turn on View → Developer → Allow JavaScript from Apple Events. Cadence then switches songs inside the already-open YouTube Music page, so nothing comes to the front. That setting lets scripts on your Mac (each one approved by macOS) run code in Chrome pages, so leave it off if you'd rather not. Without it, switching still works, with a brief flash of the window
 
+### How the Songs tab works, and where it can break
+
+- **Searching needs no sign-in.** Cadence asks the same public search service that the logged-out music.youtube.com website uses, and shows the results. It never touches your YouTube account, cookies or playlists, and it can't see your library or recommendations.
+- **Playing uses your own app.** Cadence doesn't play any audio itself. It hands the song to your YouTube Music app (the Chrome app you already signed in to), so your account, Premium and ads work as they normally do.
+- **It is not an official API.** YouTube publishes no public search API for this, so Cadence relies on the website's own. YouTube can change or block it at any time, and then search would stop until Cadence is updated. Check YouTube's terms yourself if that matters to you.
+- **Switching songs relies on YouTube Music's internals.** With Chrome's scripting allowed, Cadence sends the page an internal navigation event. If YouTube renames it, Cadence checks that the page didn't move and falls back to reloading the window with the new song (a brief flash).
+- **Chrome only.** It needs the YouTube Music Chrome app. Other browsers' apps aren't supported. Without the app, songs open in a new browser tab each time.
+- **Timing-based.** Hiding the window and handing the keyboard back depend on timing and on detecting that audio started. On a slow connection or a busy Mac the window may stay visible a bit longer.
+- **Songs that can't play.** Search shows what YouTube lists, and Cadence can't tell in advance if a result is blocked in your region or removed.
+- **Lightly tested.** This was built and tried on one Mac (macOS 27) and has no automated tests.
+
 **Everything from Boring Notch**
 - Now-playing controls for Apple Music and Spotify, with album art
 - A file shelf, calendar view, camera mirror, and battery and volume HUDs in the notch

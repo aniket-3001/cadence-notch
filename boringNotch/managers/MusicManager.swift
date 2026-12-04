@@ -181,6 +181,7 @@ class MusicManager: ObservableObject {
     // MARK: - Update Methods
     @MainActor
     private func updateFromPlaybackState(_ state: PlaybackState) {
+        reclaimNowPlayingIfNeeded(for: state)
         // Check for playback state changes (playing/paused)
         if state.isPlaying != self.isPlaying {
             NSLog("Playback state changed: \(state.isPlaying ? "Playing" : "Paused")")
@@ -524,6 +525,21 @@ class MusicManager: ObservableObject {
     }
 
     private var artworkUpgradeTask: Task<Void, Never>?
+    private var lastReclaimAttempt = Date.distantPast
+
+    /// macOS can keep a paused app (such as Music) listed as "now playing" while YouTube Music plays, so the
+    /// notch would show the wrong app. When that happens, ask the helper to make YouTube Music listed again.
+    /// At most once every 30 seconds, and only if the YouTube Music app is open.
+    @MainActor
+    private func reclaimNowPlayingIfNeeded(for state: PlaybackState) {
+        guard !state.isPlaying || state.playbackRate == 0,
+              state.bundleIdentifier != YouTubeMusicLauncher.chromeAppBundleID,
+              !NSRunningApplication.runningApplications(withBundleIdentifier: YouTubeMusicLauncher.chromeAppBundleID).isEmpty,
+              Date().timeIntervalSince(lastReclaimAttempt) > 30
+        else { return }
+        lastReclaimAttempt = Date()
+        Task { _ = await XPCHelperClient.shared.reclaimNowPlayingForYouTubeMusic() }
+    }
 
     /// macOS only passes on a 120-pixel cover for YouTube Music, which looks soft at this size. The page
     /// itself knows a 544-pixel one, so when YouTube Music is playing, ask the helper for its address and

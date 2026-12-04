@@ -9,6 +9,7 @@ import AppKit
 import Foundation
 import ApplicationServices
 import IOKit
+import IOKit.pwr_mgt
 import CoreGraphics
 
 class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
@@ -130,6 +131,7 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
     /// own way of opening an address inside an installed Chrome app.
     /// It only ever opens `https://music.youtube.com/watch?v=<song id>`, never any other address.
     /// The old YouTube Music app is closed first, so a new song replaces the old one instead of playing with it.
+    /// Once the song is playing, the app is hidden so it doesn't sit on the user's screen.
     @objc func openYouTubeMusicSong(videoID: String, appBundleID: String, restoreFocusTo: String, with reply: @escaping (Bool) -> Void) {
         let chromeAppPrefix = "com.google.Chrome.app."
         let bundleIDPattern = "^[A-Za-z0-9.-]+$"
@@ -177,20 +179,53 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
             started = Self.run(["-g", "-a", chromeURL.path, "--args"] + chromeArguments)
         }
         reply(started)
-        guard started, !restoreFocusTo.isEmpty else { return }
+        guard started else { return }
 
-        // The YouTube Music app brings itself to the front, sometimes a moment late. Watch for that
-        // briefly and hand the screen back to the app the user was in.
+        // The YouTube Music app opens a window and takes the screen, and it only starts the song once
+        // that window is up. So: wait until the song is really playing, then hide the app (the music
+        // keeps playing) and hand the screen back to the app the user was in.
+        // Without this, macOS may stop this helper as idle before the app has been hidden.
+        ProcessInfo.processInfo.disableSuddenTermination()
         DispatchQueue.global().async {
-            var restored = 0
-            for _ in 0..<24 where restored < 3 {
+            defer { ProcessInfo.processInfo.enableSuddenTermination() }
+            let launchedAt = Date()
+            while Date().timeIntervalSince(launchedAt) < 25 {
                 Thread.sleep(forTimeInterval: 0.25)
-                let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
-                if front.hasPrefix(chromeAppPrefix) {
-                    _ = Self.run(["-b", restoreFocusTo])
-                    restored += 1
+                // Under about 2.5 seconds, audio is more likely something else playing in Chrome.
+                guard Date().timeIntervalSince(launchedAt) >= 2.5, Self.chromeIsPlayingAudio() else { continue }
+                guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: appBundleID).first else { return }
+                if Self.hasVisibleWindow(processID: app.processIdentifier) {
+                    app.hide()       // it ignores this for a moment while it is still starting, so keep trying
+                    continue
                 }
+                let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
+                if !restoreFocusTo.isEmpty, front != restoreFocusTo { _ = Self.run(["-b", restoreFocusTo]) }
+                return
             }
+        }
+    }
+
+    /// True while Chrome (which hosts the YouTube Music app) is playing sound.
+    private static func chromeIsPlayingAudio() -> Bool {
+        var raw: Unmanaged<CFDictionary>?
+        guard IOPMCopyAssertionsByProcess(&raw) == kIOReturnSuccess,
+              let all = raw?.takeRetainedValue() as? [AnyHashable: Any] else { return false }
+        for (key, value) in all {
+            guard let pid = (key as? NSNumber)?.int32Value,
+                  NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == "com.google.Chrome",
+                  let assertions = value as? [[String: Any]] else { continue }
+            if assertions.contains(where: { ($0["AssertName"] as? String) == "Playing audio" }) { return true }
+        }
+        return false
+    }
+
+    private static func hasVisibleWindow(processID: pid_t) -> Bool {
+        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        return windows.contains { window in
+            guard (window[kCGWindowOwnerPID as String] as? Int32) == processID,
+                  (window[kCGWindowLayer as String] as? Int) == 0,
+                  let bounds = window[kCGWindowBounds as String] as? [String: CGFloat] else { return false }
+            return (bounds["Width"] ?? 0) > 300 && (bounds["Height"] ?? 0) > 300
         }
     }
 

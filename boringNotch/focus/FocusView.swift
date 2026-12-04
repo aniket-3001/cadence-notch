@@ -136,6 +136,13 @@ struct FocusView: View {
             .menuStyle(.borderlessButton)
             .fixedSize()
 
+            Button(action: focus.toggleAmbient) {
+                Image(systemName: focus.isAmbientPlaying ? "pause.circle.fill" : "play.circle.fill")
+                    .font(.system(size: 18))
+            }
+            .buttonStyle(.plain)
+            .help(focus.isAmbientPlaying ? "Stop background sound" : "Play background sound")
+
             Menu {
                 ForEach(AmbientSound.allCases) { sound in
                     Button {

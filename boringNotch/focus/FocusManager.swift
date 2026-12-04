@@ -20,6 +20,8 @@ final class FocusManager: ObservableObject {
     @Published private(set) var totalSeconds: Int
     @Published private(set) var completedRounds: Int = 0
     @Published private(set) var today: FocusDayStats
+    /// True while the background sound is actually playing (started by hand or by the timer).
+    @Published private(set) var isAmbientPlaying = false
 
     // MARK: Settings (persisted)
     @Published var presetID: String {
@@ -31,6 +33,9 @@ final class FocusManager: ObservableObject {
     @Published var ambientSound: AmbientSound {
         didSet {
             defaults.set(ambientSound.rawValue, forKey: Keys.sound)
+            // Picking a sound starts it right away; picking "Off" stops it.
+            ambientManuallyOn = ambientSound != .off
+            if ambientSound != .off { suppressTimerAmbient = false }
             applyAmbient()
         }
     }
@@ -70,6 +75,10 @@ final class FocusManager: ObservableObject {
     private var timer: Timer?
     private var endDate: Date?
     private var lastCreditedAt: Date?
+    /// The user pressed play on the background sound, so it plays whatever the timer is doing.
+    private var ambientManuallyOn = false
+    /// The user stopped a sound that the timer had started; stays off until the next phase.
+    private var suppressTimerAmbient = false
 
     private init() {
         let presetID = defaults.string(forKey: Keys.preset) ?? FocusPreset.classic.id
@@ -114,7 +123,7 @@ final class FocusManager: ObservableObject {
         if let endDate { remainingSeconds = max(0, Int(ceil(endDate.timeIntervalSinceNow))) }
         stopTimer()
         runState = .paused
-        player.pause()
+        applyAmbient()
     }
 
     func resume() {
@@ -123,6 +132,21 @@ final class FocusManager: ObservableObject {
         lastCreditedAt = Date()
         runState = .running
         startTimer()
+        applyAmbient()
+    }
+
+    /// Play or stop the background sound on its own, without touching the timer.
+    func toggleAmbient() {
+        if isAmbientPlaying {
+            ambientManuallyOn = false
+            suppressTimerAmbient = true
+        } else if ambientSound == .off {
+            ambientSound = .rain      // didSet starts it
+            return
+        } else {
+            ambientManuallyOn = true
+            suppressTimerAmbient = false
+        }
         applyAmbient()
     }
 
@@ -150,11 +174,12 @@ final class FocusManager: ObservableObject {
         completedRounds = cycle.completedRounds
         totalSeconds = cycle.duration(for: preset)
         remainingSeconds = totalSeconds
-        player.stop()
+        applyAmbient()
     }
 
     private func beginPhase(_ phase: FocusPhase) {
         self.phase = phase
+        suppressTimerAmbient = false
         completedRounds = cycle.completedRounds
         totalSeconds = cycle.duration(for: preset)
         remainingSeconds = totalSeconds
@@ -190,7 +215,7 @@ final class FocusManager: ObservableObject {
             saveStats()
         }
         advancePhase(chime: true)
-        if autoStartNext { resume() } else { runState = .paused; player.pause() }
+        if autoStartNext { resume() } else { runState = .paused; applyAmbient() }
     }
 
     private func advancePhase(chime: Bool) {
@@ -208,13 +233,17 @@ final class FocusManager: ObservableObject {
     }
 
     private func applyAmbient() {
-        // Ambient sound plays only while a focus phase is running.
-        if runState == .running, phase == .focus, ambientSound != .off {
+        // Plays when started by hand, or while a focus phase is running.
+        let timerWantsIt = runState == .running && phase == .focus && !suppressTimerAmbient
+        let shouldPlay = ambientSound != .off && (ambientManuallyOn || timerWantsIt)
+        isAmbientPlaying = shouldPlay
+
+        if shouldPlay {
             if player.current == ambientSound { player.resume() } else { player.play(ambientSound) }
-        } else if runState == .running, phase.isBreak {
+        } else if ambientSound == .off {
             player.stop()
-        } else if runState != .running {
-            if ambientSound == .off { player.stop() } else { player.pause() }
+        } else {
+            player.pause()
         }
     }
 

@@ -100,6 +100,9 @@ final class KeyableTextField: NSTextField {
         }
     }
 
+    // The notch is not the active app, so the click that focuses the field must also be delivered to it.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
     override func mouseDown(with event: NSEvent) {
         // Clicking the field must be able to make the (normally key-refusing) window key first.
         if let panel = window as? BoringNotchSkyLightWindow {

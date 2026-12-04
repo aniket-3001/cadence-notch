@@ -115,4 +115,23 @@ class BoringNotchSkyLightWindow: NSPanel {
 
     override var canBecomeKey: Bool { allowsKeyboardInput }
     override var canBecomeMain: Bool { false }
+
+    /// AppKit decides whether a click makes this window key *before* the click reaches the
+    /// view, so the permission has to be granted here, not inside the text field's mouseDown.
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown, !isKeyWindow, clickLandsOnTextField(event) {
+            allowsKeyboardInput = true
+        }
+        super.sendEvent(event)
+    }
+
+    private func clickLandsOnTextField(_ event: NSEvent) -> Bool {
+        guard let content = contentView, let parent = content.superview else { return false }
+        var view = content.hitTest(parent.convert(event.locationInWindow, from: nil))
+        while let current = view {
+            if current is KeyableTextField { return true }
+            view = current.superview
+        }
+        return false
+    }
 }

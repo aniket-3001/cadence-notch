@@ -2,8 +2,8 @@
 //  AmbientSoundPlayer.swift
 //  Generates simple looping background sounds for focus sessions.
 //
-//  Sounds are synthesised in real time (no audio files), so there is nothing
-//  to license. Recorded sounds can be added later as separate, CC0 assets.
+//  Noise sounds are synthesised in real time. Rain and forest are CC0 recordings
+//  (see Sounds/SOURCES.md) that are decoded once and looped without gaps.
 //  The noise-generation approach is adapted from the MIT-licensed Oak project.
 //
 
@@ -12,10 +12,11 @@ import Foundation
 
 enum AmbientSound: String, CaseIterable, Identifiable {
     case off = "Off"
+    case rain = "Rain"
+    case forest = "Forest"
     case brown = "Brown noise"
     case pink = "Pink noise"
     case white = "White noise"
-    case rain = "Rain"
 
     var id: String { rawValue }
 
@@ -26,6 +27,16 @@ enum AmbientSound: String, CaseIterable, Identifiable {
         case .pink: "waveform.path"
         case .white: "dot.radiowaves.left.and.right"
         case .rain: "cloud.rain"
+        case .forest: "tree"
+        }
+    }
+
+    /// Bundled recording for this sound, if it is a recorded (not synthesised) one.
+    var recordingURL: URL? {
+        switch self {
+        case .rain: Bundle.main.url(forResource: "rain_loop", withExtension: "mp3")
+        case .forest: Bundle.main.url(forResource: "forest_ambience", withExtension: "mp3")
+        default: nil
         }
     }
 }
@@ -36,10 +47,6 @@ private final class NoiseSource: @unchecked Sendable {
     private var brownLast: Float = 0
     // Paul Kellet's economy pink-noise filter state
     private var b0: Float = 0, b1: Float = 0, b2: Float = 0
-    // Slow random "intensity" wander for rain
-    private var rainLevel: Float = 0.6
-    private var rainLowpass: Float = 0
-    private var rainTick: Int = 0
 
     private func white() -> Float {
         state ^= state >> 12
@@ -64,15 +71,8 @@ private final class NoiseSource: @unchecked Sendable {
             b1 = 0.96300 * b1 + w * 0.2965164
             b2 = 0.57000 * b2 + w * 1.0526913
             return (b0 + b1 + b2 + w * 0.1848) * 0.08
-        case .rain:
-            rainTick &+= 1
-            if rainTick % 24_000 == 0 {                  // drift intensity every ~0.5s
-                rainLevel = 0.45 + (white() * 0.5 + 0.5) * 0.4
-            }
-            let w = white()
-            rainLowpass += 0.35 * (w - rainLowpass)      // soften the hiss
-            let drop = (white() > 0.9985) ? white() * 0.5 : 0   // occasional droplet
-            return (rainLowpass * rainLevel * 0.45) + drop * 0.15
+        case .rain, .forest:
+            return 0   // played from recordings, not synthesised
         }
     }
 }
@@ -80,7 +80,7 @@ private final class NoiseSource: @unchecked Sendable {
 @MainActor
 final class AmbientSoundPlayer {
     private let engine = AVAudioEngine()
-    private var sourceNode: AVAudioSourceNode?
+    private var sourceNode: AVAudioNode?
     private(set) var current: AmbientSound = .off
 
     var volume: Float = 0.5 {
@@ -90,6 +90,11 @@ final class AmbientSoundPlayer {
     func play(_ sound: AmbientSound) {
         stop()
         guard sound != .off else { return }
+
+        if let url = sound.recordingURL {
+            playRecording(url, as: sound)
+            return
+        }
 
         let source = NoiseSource()
         let node = AVAudioSourceNode { _, _, frameCount, audioBufferList -> OSStatus in
@@ -117,17 +122,61 @@ final class AmbientSoundPlayer {
         }
     }
 
+    /// Decodes the file once and schedules the buffer to loop sample-accurately.
+    private func playRecording(_ url: URL, as sound: AmbientSound) {
+        guard let file = try? AVAudioFile(forReading: url),
+              let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat,
+                                            frameCapacity: AVAudioFrameCount(file.length)),
+              (try? file.read(into: buffer)) != nil else { return }
+
+        Self.normalize(buffer, toPeak: 0.5)   // recordings differ a lot in loudness
+
+        let node = AVAudioPlayerNode()
+        engine.attach(node)
+        engine.connect(node, to: engine.mainMixerNode, format: buffer.format)
+        engine.mainMixerNode.outputVolume = volume
+        node.scheduleBuffer(buffer, at: nil, options: .loops, completionHandler: nil)
+        sourceNode = node
+
+        do {
+            engine.prepare()
+            try engine.start()
+            node.play()
+            current = sound
+        } catch {
+            stop()
+        }
+    }
+
+    /// Scales the buffer so its loudest sample sits at `toPeak` (0...1).
+    private static func normalize(_ buffer: AVAudioPCMBuffer, toPeak target: Float) {
+        guard let channels = buffer.floatChannelData else { return }
+        let frames = Int(buffer.frameLength)
+        var peak: Float = 0
+        for c in 0..<Int(buffer.format.channelCount) {
+            for i in 0..<frames { peak = max(peak, abs(channels[c][i])) }
+        }
+        guard peak > 0.0001 else { return }
+        let gain = target / peak
+        for c in 0..<Int(buffer.format.channelCount) {
+            for i in 0..<frames { channels[c][i] *= gain }
+        }
+    }
+
     func pause() {
+        (sourceNode as? AVAudioPlayerNode)?.pause()
         engine.pause()
     }
 
     func resume() {
-        guard sourceNode != nil, !engine.isRunning else { return }
-        try? engine.start()
+        guard sourceNode != nil else { return }
+        if !engine.isRunning { try? engine.start() }
+        (sourceNode as? AVAudioPlayerNode)?.play()
     }
 
     func stop() {
         if let node = sourceNode {
+            (node as? AVAudioPlayerNode)?.stop()
             engine.detach(node)
             sourceNode = nil
         }

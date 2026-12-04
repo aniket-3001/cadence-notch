@@ -154,7 +154,7 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
         let chromeIsRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.google.Chrome").isEmpty
 
         // Best case: the window is already open. Point it at the new song, with no restart.
-        if chromeIsRunning, Self.openSongInExistingWindow(songURL) {
+        if chromeIsRunning, Self.openSongInExistingWindow(videoID: videoID, url: songURL) {
             reply(true)
             Self.settle(appBundleID: appBundleID, restoreFocusTo: restoreFocusTo)
             return
@@ -193,21 +193,42 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
 
     // MARK: - YouTube Music window handling
 
-    /// Points an already-open YouTube Music window at `url`. False if there is no such window or Chrome's
+    /// Points an already-open YouTube Music window at the song. False if there is no such window or Chrome's
     /// scripting isn't allowed (the caller then opens a new window).
-    private static func openSongInExistingWindow(_ url: String) -> Bool {
-        runAppleScript("""
+    ///
+    /// First choice is to ask the page itself to play the song, which doesn't make the app take the keyboard.
+    /// That only works if the user has turned on Chrome's "Allow JavaScript from Apple Events", so otherwise
+    /// the address is set instead, which does bring the app forward for a moment.
+    private static func openSongInExistingWindow(videoID: String, url: String) -> Bool {
+        let sent = runAppleScript(onMusicTab("""
+        return execute t javascript "(function(){var a=document.querySelector('ytmusic-app');if(!a){return 'none';}a.dispatchEvent(new CustomEvent('yt-navigate',{bubbles:true,composed:true,detail:{endpoint:{watchEndpoint:{videoId:'\(videoID)'}}}}));return 'sent';})()"
+        """)) == "sent"
+        if sent {
+            // Make sure the page really moved to the song before trusting it.
+            for _ in 0..<15 {
+                Thread.sleep(forTimeInterval: 0.1)
+                if runAppleScript(onMusicTab("return URL of t"))?.contains(videoID) == true { return true }
+            }
+        }
+        return runAppleScript(onMusicTab("""
+        set URL of t to "\(url)"
+                    return "ok"
+        """)) == "ok"
+    }
+
+    /// AppleScript that runs `action` on the active tab (`t`) of the first Chrome window showing YouTube Music.
+    private static func onMusicTab(_ action: String) -> String {
+        """
         tell application "Google Chrome"
             repeat with w in windows
                 set t to active tab of w
                 if (URL of t) starts with "https://music.youtube.com/" then
-                    set URL of t to "\(url)"
-                    return "ok"
+                    \(action)
                 end if
             end repeat
             return "none"
         end tell
-        """) == "ok"
+        """
     }
 
     /// Runs a script with a short time limit, so a permission prompt left unanswered can't stall playback.

@@ -157,6 +157,13 @@ struct FocusView: View {
             .menuStyle(.borderlessButton)
             .fixedSize()
 
+            Toggle(isOn: $focus.musicFollowsTimer) {
+                Label("Music", systemImage: "music.note")
+            }
+            .toggleStyle(.button)
+            .controlSize(.small)
+            .help("Play music while focusing and pause it on breaks")
+
             if focus.ambientSound != .off {
                 Slider(value: $focus.ambientVolume, in: 0...1)
                     .frame(width: 70)

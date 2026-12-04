@@ -83,6 +83,7 @@ Cadence has no analytics or accounts. Its network requests are:
 
 - **Radio:** station searches go to [Radio Browser](https://www.radio-browser.info) (your search text and a "Cadence" user-agent), and starting a station sends that station's id there so the directory can rank popular stations. The audio itself streams straight from the station, and the track title is read from the same stream.
 - **Songs:** searches go to YouTube Music's public web search (your search text and a "Cadence" user-agent; no account or cookie). This is not an official API, so it could stop working. Picking a result opens it in your YouTube Music app.
+- **YouTube Music cover art:** macOS only passes on a small (120-pixel) cover, so when YouTube Music is playing and Chrome's "Allow JavaScript from Apple Events" is on, Cadence reads the cover's address from the page and downloads the sharper 544-pixel version from Google's image server (a plain request, nothing about you is sent). Without that setting the small cover is used.
 - **Lyrics:** a lookup on [lrclib.net](https://lrclib.net) that sends the song title and artist, only when lyrics are shown.
 - **Music visualizer:** the default animation is downloaded from lottiefiles.com when it is shown (a plain request, nothing about you is sent).
 

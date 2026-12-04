@@ -30,6 +30,8 @@ class BoringViewModel: NSObject, ObservableObject {
 
     @Published var edgeAutoOpenActive: Bool = false
     @Published var isHoveringCalendar: Bool = false
+    /// True while the pointer is over a list that scrolls, so scrolling it doesn't count as the swipe-up-to-close gesture.
+    @Published var isHoveringScrollableList: Bool = false
     @Published var isBatteryPopoverActive: Bool = false
 
     @Published var screenUUID: String?

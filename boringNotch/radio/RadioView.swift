@@ -8,6 +8,7 @@ import SwiftUI
 struct RadioView: View {
     @ObservedObject private var player = RadioPlayer.shared
     @StateObject private var search: RadioSearchModel
+    @EnvironmentObject private var vm: BoringViewModel
 
     @MainActor
     init(search: RadioSearchModel? = nil) {
@@ -146,6 +147,9 @@ struct RadioView: View {
                     ForEach(search.results) { station in row(station) }
                 }
             }
+            // Scrolling the list must not be mistaken for the swipe-up that closes the notch.
+            .onHover { vm.isHoveringScrollableList = $0 }
+            .onDisappear { vm.isHoveringScrollableList = false }
         }
     }
 

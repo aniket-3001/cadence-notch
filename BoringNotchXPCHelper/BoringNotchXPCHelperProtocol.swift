@@ -27,6 +27,9 @@ import Foundation
     // The cover of the song the YouTube Music page is playing, in its largest size, with the song's title.
     // Replies with nothing if Chrome's scripting isn't allowed. Only Google image addresses are returned.
     func youTubeMusicArtwork(with reply: @escaping (String?, String?) -> Void)
+    // When a paused app holds macOS's "now playing" place while YouTube Music plays, pauses YouTube Music for a
+    // moment and resumes it so macOS lists it again. Replies whether it did so.
+    func reclaimNowPlayingForYouTubeMusic(with reply: @escaping (Bool) -> Void)
 }
 
 /*

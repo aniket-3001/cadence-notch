@@ -242,6 +242,20 @@ final class XPCHelperClient: NSObject {
         }
     }
 
+    /// Asks the helper to make macOS list YouTube Music as "now playing" again (see the helper for how).
+    nonisolated func reclaimNowPlayingForYouTubeMusic() async -> Bool {
+        do {
+            let service = await MainActor.run { ensureRemoteService() }
+            return try await service.withContinuation { service, continuation in
+                service.reclaimNowPlayingForYouTubeMusic { done in
+                    continuation.resume(returning: done)
+                }
+            }
+        } catch {
+            return false
+        }
+    }
+
     /// The title and the large cover address of the song the YouTube Music page is playing, if the helper can read them.
     nonisolated func youTubeMusicArtwork() async -> (title: String, url: URL)? {
         do {

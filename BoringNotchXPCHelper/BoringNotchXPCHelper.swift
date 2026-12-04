@@ -126,6 +126,23 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
         reply(nil)
     }
 
+    /// macOS lists one app as "now playing". A paused app (such as Music) can keep that place while YouTube Music
+    /// plays, so the notch shows the wrong app. Pausing YouTube Music for a third of a second and resuming makes
+    /// macOS list it again. Does nothing unless the YouTube Music page is really playing. Replies whether it did.
+    /// Needs Chrome's "Allow JavaScript from Apple Events".
+    @objc func reclaimNowPlayingForYouTubeMusic(with reply: @escaping (Bool) -> Void) {
+        DispatchQueue.global(qos: .utility).async {
+            guard !NSRunningApplication.runningApplications(withBundleIdentifier: "com.google.Chrome").isEmpty else {
+                reply(false)
+                return
+            }
+            let result = Self.runAppleScript(Self.onMusicTab("""
+            return execute t javascript "(function(){var v=document.querySelector('video');if(!v||v.paused){return 'idle';}v.pause();setTimeout(function(){v.play();},300);return 'nudged';})()"
+            """))
+            reply(result == "nudged")
+        }
+    }
+
     /// The artwork of the song the YouTube Music page is playing, in its largest size, with the song's title
     /// so the caller can tell it is the right song. macOS only passes on a 120-pixel version of the cover.
     /// Needs Chrome's "Allow JavaScript from Apple Events"; without it this just replies with nothing.

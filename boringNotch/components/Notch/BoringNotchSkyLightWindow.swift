@@ -109,6 +109,10 @@ class BoringNotchSkyLightWindow: NSPanel {
     
     private var observers: Set<AnyCancellable> = []
     
-    override var canBecomeKey: Bool { false }
+    /// Off by default so the notch never steals the keyboard. A text field that needs typing
+    /// (the radio search box) turns it on while it is being edited.
+    var allowsKeyboardInput = false
+
+    override var canBecomeKey: Bool { allowsKeyboardInput }
     override var canBecomeMain: Bool { false }
 }

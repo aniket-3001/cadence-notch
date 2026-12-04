@@ -1,0 +1,110 @@
+//
+//  NotchSearchField.swift
+//  A text field that works inside the notch, whose window normally refuses the keyboard.
+//
+//  While the field is being edited it lets the notch window become the key window and
+//  keeps the notch from closing; both are undone when editing ends.
+//
+
+import AppKit
+import SwiftUI
+
+struct NotchSearchField: NSViewRepresentable {
+    @Binding var text: String
+    var placeholder: String
+    var onSubmit: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> KeyableTextField {
+        let field = KeyableTextField()
+        field.placeholderString = placeholder
+        field.delegate = context.coordinator
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.font = .systemFont(ofSize: 12)
+        field.textColor = .white
+        field.lineBreakMode = .byTruncatingTail
+        field.usesSingleLineMode = true
+        return field
+    }
+
+    func updateNSView(_ field: KeyableTextField, context: Context) {
+        context.coordinator.parent = self
+        if field.stringValue != text { field.stringValue = text }
+    }
+
+    final class Coordinator: NSObject, NSTextFieldDelegate {
+        var parent: NotchSearchField
+        init(_ parent: NotchSearchField) { self.parent = parent }
+
+        func controlTextDidChange(_ notification: Notification) {
+            guard let field = notification.object as? NSTextField else { return }
+            parent.text = field.stringValue
+        }
+
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            if selector == #selector(NSResponder.insertNewline(_:)) {
+                parent.onSubmit()
+                return true
+            }
+            if selector == #selector(NSResponder.cancelOperation(_:)) {
+                control.window?.makeFirstResponder(nil)
+                return true
+            }
+            return false
+        }
+    }
+}
+
+final class KeyableTextField: NSTextField {
+    private var holdingInteraction = false
+    /// The app that had the keyboard before we took it, so typing can be handed back to it.
+    private var previousApp: NSRunningApplication?
+
+    override func becomeFirstResponder() -> Bool {
+        if let panel = window as? BoringNotchSkyLightWindow {
+            let front = NSWorkspace.shared.frontmostApplication
+            if front?.processIdentifier != ProcessInfo.processInfo.processIdentifier { previousApp = front }
+            panel.allowsKeyboardInput = true
+            panel.makeKey()
+        }
+        let accepted = super.becomeFirstResponder()
+        if accepted, !holdingInteraction {
+            holdingInteraction = true
+            Task { @MainActor in SharingStateManager.shared.beginInteraction() }
+        }
+        return accepted
+    }
+
+    override func textDidEndEditing(_ notification: Notification) {
+        super.textDidEndEditing(notification)
+        release()
+    }
+
+    override func removeFromSuperview() {
+        release()
+        super.removeFromSuperview()
+    }
+
+    private func release() {
+        if let panel = window as? BoringNotchSkyLightWindow {
+            panel.allowsKeyboardInput = false
+        }
+        if holdingInteraction {
+            previousApp?.activate()      // give the keyboard back to what the user was using
+            previousApp = nil
+            holdingInteraction = false
+            Task { @MainActor in SharingStateManager.shared.endInteraction() }
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        // Clicking the field must be able to make the (normally key-refusing) window key first.
+        if let panel = window as? BoringNotchSkyLightWindow {
+            panel.allowsKeyboardInput = true
+        }
+        super.mouseDown(with: event)
+    }
+}

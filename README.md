@@ -23,9 +23,11 @@ Cadence is free and open source (GPL-3.0). It is built on top of two great open-
 - Station data comes from the free, open [Radio Browser](https://www.radio-browser.info) directory
 
 **Songs tab** (new in Cadence)
-- Search YouTube Music for a song or artist from the notch (the search-icon tab) and tap a result to play it
+- Search for a song or artist from the notch (the search-icon tab) and tap a result to play it. Pick a source at the top: **YouTube Music** or **Apple Music**
 - Plays in your YouTube Music app (the Chrome app from music.youtube.com), or in your browser if that isn't installed
 - Cadence only searches and starts the song. The music itself plays in YouTube Music
+- The **Apple Music** source searches only songs already in your Music library, and plays them in the Music app without bringing it to the front. It can't start songs from the wider Apple Music catalog: Apple only allows that for apps with a paid developer account. The first time, macOS asks whether Cadence may control Music
+- Spotify isn't supported: its search needs a login through a developer app of your own
 - The first time you play a song, macOS may ask whether Cadence's helper can control Google Chrome. Allow it and the next song switches instantly in the same window. If you decline, songs still play, but the YouTube Music window is closed and reopened each time
 - Optional, for no window flash at all: in Chrome, turn on View → Developer → Allow JavaScript from Apple Events. Cadence then switches songs inside the already-open YouTube Music page, so nothing comes to the front. That setting lets scripts on your Mac (each one approved by macOS) run code in Chrome pages, so leave it off if you'd rather not. Without it, switching still works, with a brief flash of the window
 

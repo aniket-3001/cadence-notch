@@ -1,6 +1,6 @@
 //
 //  SongsView.swift
-//  The "Songs" tab: search YouTube Music from the notch and start a song in the YouTube Music app.
+//  The "Songs" tab: search YouTube Music, or your Apple Music library, from the notch and play a song.
 //
 
 import SwiftUI
@@ -14,23 +14,41 @@ struct SongsView: View {
             HStack(spacing: 8) {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(.gray)
-                    NotchSearchField(text: $search.query, placeholder: "Search songs or artists", onSubmit: search.submit)
+                    NotchSearchField(text: $search.query, placeholder: search.source.placeholder, onSubmit: search.submit)
                         .frame(height: 20)
                 }
                 .padding(.horizontal, 10).padding(.vertical, 4)
                 .background(Capsule().fill(Color.white.opacity(0.12)))
                 .onChange(of: search.query) { _, _ in search.queryChanged() }
 
-                Text(search.notice ?? "Plays in YouTube Music")
-                    .font(.system(size: 10))
-                    .foregroundStyle(search.notice == nil ? Color.gray : Color.red)
-                    .lineLimit(1)
-                    .fixedSize()
+                sourcePicker
+            }
+            if let notice = search.notice {
+                Text(notice).font(.system(size: 10)).foregroundStyle(.red).lineLimit(1)
             }
             results
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 4)
+    }
+
+    private var sourcePicker: some View {
+        HStack(spacing: 2) {
+            ForEach(SongSource.allCases) { source in
+                let selected = search.source == source
+                Button { search.source = source } label: {
+                    Text(source.label)
+                        .font(.system(size: 10, weight: selected ? .semibold : .regular))
+                        .lineLimit(1)
+                        .padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(Capsule().fill(selected ? Color.white.opacity(0.22) : Color.clear))
+                        .foregroundStyle(selected ? Color.white : Color.gray)
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .fixedSize()
     }
 
     @ViewBuilder
@@ -41,7 +59,7 @@ struct SongsView: View {
             Text(message).font(.caption).foregroundStyle(.gray)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if search.results.isEmpty {
-            Text("Type a song or artist, then tap a result to play it")
+            Text(search.source == .youTubeMusic ? "Type a song or artist, then tap a result to play it" : "Type a song or artist from your library, then tap a result")
                 .font(.caption).foregroundStyle(.gray)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {

@@ -32,6 +32,7 @@ struct NotchSearchField: NSViewRepresentable {
 
     func updateNSView(_ field: KeyableTextField, context: Context) {
         context.coordinator.parent = self
+        if field.placeholderString != placeholder { field.placeholderString = placeholder }
         if field.stringValue != text { field.stringValue = text }
     }
 

@@ -17,6 +17,19 @@ final class SongSearchModel: ObservableObject {
     /// Shown when a song couldn't be started.
     @Published private(set) var notice: String?
 
+    /// Where to search; remembered between launches.
+    @Published var source: SongSource = SongSource(rawValue: UserDefaults.standard.string(forKey: "songsSource") ?? "") ?? .youTubeMusic {
+        didSet {
+            guard source != oldValue else { return }
+            UserDefaults.standard.set(source.rawValue, forKey: "songsSource")
+            results = []
+            startedID = nil
+            notice = nil
+            errorMessage = nil
+            submit()
+        }
+    }
+
     private var searchTask: Task<Void, Never>?
     private var typingTask: Task<Void, Never>?
     private let client = SongSearchClient.shared
@@ -46,11 +59,24 @@ final class SongSearchModel: ObservableObject {
         startedID = song.id
         notice = nil
         Task { [weak self] in
-            if await !YouTubeMusicLauncher.play(song) {
+            let started: Bool
+            switch song.source {
+            case .youTubeMusic: started = await YouTubeMusicLauncher.play(song)
+            case .appleMusicLibrary: started = await Self.playInMusic(song)
+            }
+            if !started {
                 self?.startedID = nil
-                self?.notice = "Couldn't open YouTube Music"
+                self?.notice = song.source == .youTubeMusic ? "Couldn't open YouTube Music" : "Couldn't play in Music"
             }
         }
+    }
+
+    private static func playInMusic(_ song: SongResult) async -> Bool {
+        RadioPlayer.shared.stop()
+        // Don't play over whatever else is going (such as YouTube Music).
+        let music = MusicManager.shared
+        if music.isPlaying, music.bundleIdentifier != "com.apple.Music" { music.pause() }
+        return await AppleMusicLibrary.play(song)
     }
 
     private func clear() {
@@ -64,16 +90,30 @@ final class SongSearchModel: ObservableObject {
         searchTask?.cancel()
         errorMessage = nil
         isLoading = true
+        let source = self.source
         searchTask = Task { [weak self] in
             do {
-                let songs = try await SongSearchClient.shared.search(text)
+                let songs: [SongResult]
+                switch source {
+                case .youTubeMusic: songs = try await SongSearchClient.shared.search(text)
+                case .appleMusicLibrary: songs = try await AppleMusicLibrary.search(text)
+                }
                 guard !Task.isCancelled else { return }
                 self?.results = songs
-                self?.errorMessage = songs.isEmpty ? "No songs found" : nil
+                self?.errorMessage = songs.isEmpty
+                    ? (source == .youTubeMusic ? "No songs found" : "No songs in your Music library match")
+                    : nil
             } catch {
                 guard !Task.isCancelled else { return }
                 self?.results = []
-                self?.errorMessage = "Couldn't reach YouTube Music"
+                switch (source, error) {
+                case (.appleMusicLibrary, AppleMusicLibrary.LibraryError.notAllowed):
+                    self?.errorMessage = "Allow Cadence to control Music in System Settings → Privacy & Security → Automation"
+                case (.appleMusicLibrary, _):
+                    self?.errorMessage = "Couldn't search your Music library"
+                default:
+                    self?.errorMessage = "Couldn't reach YouTube Music"
+                }
             }
             self?.isLoading = false
         }

@@ -19,6 +19,9 @@ enum YouTubeMusicLauncher {
     static func play(_ song: SongResult) async -> Bool {
         // Radio and a song would play over each other.
         RadioPlayer.shared.stop()
+        // Music would play over it.
+        let music = MusicManager.shared
+        if music.isPlaying, music.bundleIdentifier == "com.apple.Music" { music.pause() }
 
         guard NSWorkspace.shared.urlForApplication(withBundleIdentifier: chromeAppBundleID) != nil else {
             // No YouTube Music app installed: use the browser (each song then opens a new tab).

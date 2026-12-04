@@ -9,9 +9,17 @@ import AppKit
 import Combine
 import Foundation
 
+/// The slice of the music player the timer needs. MusicManager provides it (see FocusMusicBridge.swift).
+@MainActor
+protocol FocusMusicControlling: AnyObject {
+    var isPlaying: Bool { get }
+    func play()
+    func pause()
+}
+
 @MainActor
 final class FocusManager: ObservableObject {
-    static let shared = FocusManager()
+    static let shared = FocusManager(music: FocusManager.defaultMusic())
 
     // MARK: Published state
     @Published private(set) var runState: FocusRunState = .idle
@@ -48,6 +56,14 @@ final class FocusManager: ObservableObject {
     @Published var chimesEnabled: Bool {
         didSet { defaults.set(chimesEnabled, forKey: Keys.chimes) }
     }
+    /// Play music while focusing and pause it on breaks, whichever app is playing.
+    @Published var musicFollowsTimer: Bool {
+        didSet {
+            defaults.set(musicFollowsTimer, forKey: Keys.musicLink)
+            musicWasWanted = false      // forget the old state so turning this on mid-session plays right away
+            syncMusic()
+        }
+    }
     @Published var autoStartNext: Bool {
         didSet { defaults.set(autoStartNext, forKey: Keys.autoStart) }
     }
@@ -66,6 +82,7 @@ final class FocusManager: ObservableObject {
         static let volume = "focus.volume"
         static let chimes = "focus.chimes"
         static let autoStart = "focus.autoStart"
+        static let musicLink = "focus.musicFollowsTimer"
         static let stats = "focus.todayStats"
     }
 
@@ -79,14 +96,18 @@ final class FocusManager: ObservableObject {
     private var ambientManuallyOn = false
     /// The user stopped a sound that the timer had started; stays off until the next phase.
     private var suppressTimerAmbient = false
+    private var musicWasWanted = false
+    private let music: FocusMusicControlling?
 
-    private init() {
+    init(music: FocusMusicControlling?) {
+        self.music = music
         let presetID = defaults.string(forKey: Keys.preset) ?? FocusPreset.classic.id
         self.presetID = presetID
         self.ambientSound = AmbientSound(rawValue: defaults.string(forKey: Keys.sound) ?? "") ?? .off
         self.ambientVolume = defaults.object(forKey: Keys.volume) as? Double ?? 0.5
         self.chimesEnabled = defaults.object(forKey: Keys.chimes) as? Bool ?? true
         self.autoStartNext = defaults.object(forKey: Keys.autoStart) as? Bool ?? true
+        self.musicFollowsTimer = defaults.object(forKey: Keys.musicLink) as? Bool ?? false
 
         let initial = FocusPreset.preset(withID: presetID).focusMinutes * 60
         self.remainingSeconds = initial
@@ -232,7 +253,23 @@ final class FocusManager: ObservableObject {
         NSSound(named: finishedFocus ? "Hero" : "Glass")?.play()
     }
 
+    /// Plays music while a focus phase is running and pauses it otherwise. Only acts when that
+    /// state changes, so it never fights a track the user starts or stops by hand mid-phase.
+    private func syncMusic() {
+        guard musicFollowsTimer, let music else { return }
+        let wanted = runState == .running && phase == .focus
+        guard wanted != musicWasWanted else { return }
+        musicWasWanted = wanted
+        if wanted {
+            if !music.isPlaying { music.play() }
+        } else if music.isPlaying {
+            music.pause()
+        }
+    }
+
+    /// Called after every timer state change: updates the background sound and the music link.
     private func applyAmbient() {
+        defer { syncMusic() }
         // Plays when started by hand, or while a focus phase is running.
         let timerWantsIt = runState == .running && phase == .focus && !suppressTimerAmbient
         let shouldPlay = ambientSound != .off && (ambientManuallyOn || timerWantsIt)

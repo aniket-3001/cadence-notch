@@ -20,6 +20,10 @@ import Foundation
     func isScreenBrightnessAvailable(with reply: @escaping (Bool) -> Void)
     func currentScreenBrightness(with reply: @escaping (NSNumber?) -> Void)
     func setScreenBrightness(_ value: Float, with reply: @escaping (Bool) -> Void)
+    // Starts a YouTube Music song in the YouTube Music app, then puts you back on the app you were using
+    // (the YouTube Music app brings itself to the front when it receives a link).
+    // Only a song id is accepted; the helper builds the web address itself.
+    func openYouTubeMusicSong(videoID: String, appBundleID: String, restoreFocusTo: String, with reply: @escaping (Bool) -> Void)
 }
 
 /*

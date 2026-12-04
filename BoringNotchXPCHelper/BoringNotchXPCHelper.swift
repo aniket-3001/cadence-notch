@@ -5,6 +5,7 @@
 //  Created by Alexander on 2025-11-16.
 //
 
+import AppKit
 import Foundation
 import ApplicationServices
 import IOKit
@@ -122,6 +123,76 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
             IOObjectRelease(io)
         }
         reply(nil)
+    }
+
+    /// The sandboxed app cannot hand a web link to the YouTube Music app (macOS refuses links to apps
+    /// that don't declare web links, for sandboxed callers only), so this helper does it, using Chrome's
+    /// own way of opening an address inside an installed Chrome app.
+    /// It only ever opens `https://music.youtube.com/watch?v=<song id>`, never any other address.
+    /// Opening it again reuses the same window, so a new song replaces the old one.
+    @objc func openYouTubeMusicSong(videoID: String, appBundleID: String, restoreFocusTo: String, with reply: @escaping (Bool) -> Void) {
+        let chromeAppPrefix = "com.google.Chrome.app."
+        let bundleIDPattern = "^[A-Za-z0-9.-]+$"
+        guard videoID.range(of: "^[A-Za-z0-9_-]{11}$", options: .regularExpression) != nil,
+              appBundleID.hasPrefix(chromeAppPrefix),
+              restoreFocusTo.isEmpty || restoreFocusTo.range(of: bundleIDPattern, options: .regularExpression) != nil,
+              let chromeURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome") else {
+            reply(false)
+            return
+        }
+        let appID = String(appBundleID.dropFirst(chromeAppPrefix.count))
+        guard appID.range(of: "^[a-p]{32}$", options: .regularExpression) != nil else {
+            reply(false)
+            return
+        }
+        let chromeArguments = [
+            "--app-id=\(appID)",
+            "--app-launch-url-for-shortcuts-menu-item=https://music.youtube.com/watch?v=\(videoID)",
+        ]
+
+        let chromeIsRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.google.Chrome").isEmpty
+        let started: Bool
+        if chromeIsRunning {
+            // Running Chrome again hands the request to the Chrome that is already open, then exits.
+            let process = Process()
+            process.executableURL = chromeURL.appendingPathComponent("Contents/MacOS/Google Chrome")
+            process.arguments = chromeArguments
+            process.standardOutput = FileHandle.nullDevice
+            process.standardError = FileHandle.nullDevice
+            started = (try? process.run()) != nil
+        } else {
+            // Chrome isn't open: let macOS launch it properly, so it isn't tied to this helper.
+            started = Self.run(["-g", "-a", chromeURL.path, "--args"] + chromeArguments)
+        }
+        reply(started)
+        guard started, !restoreFocusTo.isEmpty else { return }
+
+        // The YouTube Music app brings itself to the front, sometimes a moment late. Watch for that
+        // briefly and hand the screen back to the app the user was in.
+        DispatchQueue.global().async {
+            var restored = 0
+            for _ in 0..<24 where restored < 3 {
+                Thread.sleep(forTimeInterval: 0.25)
+                let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
+                if front.hasPrefix(chromeAppPrefix) {
+                    _ = Self.run(["-b", restoreFocusTo])
+                    restored += 1
+                }
+            }
+        }
+    }
+
+    private static func run(_ arguments: [String]) -> Bool {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        process.arguments = arguments
+        do {
+            try process.run()
+            process.waitUntilExit()
+            return process.terminationStatus == 0
+        } catch {
+            return false
+        }
     }
 
     @objc func setScreenBrightness(_ value: Float, with reply: @escaping (Bool) -> Void) {

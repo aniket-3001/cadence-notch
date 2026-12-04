@@ -30,5 +30,9 @@ import Foundation
     // When a paused app holds macOS's "now playing" place while YouTube Music plays, pauses YouTube Music for a
     // moment and resumes it so macOS lists it again. Replies whether it did so.
     func reclaimNowPlayingForYouTubeMusic(with reply: @escaping (Bool) -> Void)
+    // Reads a list from the user's YouTube Music library through the signed-in YouTube Music page.
+    // kind: "songs", "liked", "playlists" or "playlist" (with playlistID). Replies with a JSON array of rows,
+    // or nothing if that isn't possible (no YouTube Music window, or Chrome's scripting isn't allowed).
+    func youTubeMusicLibrary(kind: String, playlistID: String, with reply: @escaping (String?) -> Void)
 }
 

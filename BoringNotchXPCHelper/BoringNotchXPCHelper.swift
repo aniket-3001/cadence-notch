@@ -143,6 +143,118 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
         }
     }
 
+    /// Reads part of the user's YouTube Music library through the signed-in YouTube Music page, so Cadence
+    /// needs no sign-in of its own. `kind` is "songs" (saved songs), "liked" (Liked Music), "playlists" (the
+    /// playlist list) or "playlist" (the songs in `playlistID`). Replies with a JSON array of rows, or nothing
+    /// if there is no YouTube Music window or Chrome's scripting isn't allowed. Reads only; the data goes no
+    /// further than Cadence.
+    @objc func youTubeMusicLibrary(kind: String, playlistID: String, with reply: @escaping (String?) -> Void) {
+        guard ["songs", "liked", "playlists", "playlist"].contains(kind),
+              playlistID.range(of: "^[A-Za-z0-9_-]{0,64}$", options: .regularExpression) != nil,
+              kind != "playlist" || !playlistID.isEmpty
+        else {
+            reply(nil)
+            return
+        }
+        ProcessInfo.processInfo.disableSuddenTermination()
+        DispatchQueue.global(qos: .userInitiated).async {
+            defer { ProcessInfo.processInfo.enableSuddenTermination() }
+            let slot = "__cadence" + UUID().uuidString.replacingOccurrences(of: "-", with: "")
+            let script = Self.libraryScript
+                .replacingOccurrences(of: "__SLOT__", with: slot)
+                .replacingOccurrences(of: "__KIND__", with: kind)
+                .replacingOccurrences(of: "__ID__", with: playlistID)
+            func run(_ js: String) -> String? {
+                Self.runAppleScript(Self.onMusicTab("return execute t javascript \"\(Self.escapedForAppleScript(js))\""))
+            }
+            guard run(script) == "started" else {
+                reply(nil)
+                return
+            }
+            // The page works in the background; check on it until it is done.
+            var state: String?
+            for _ in 0..<120 {
+                state = run("window['\(slot)'].state")
+                if state != "running" { break }
+                Thread.sleep(forTimeInterval: 0.25)
+            }
+            let json = state == "done" ? run("JSON.stringify(window['\(slot)'].items)") : nil
+            _ = run("delete window['\(slot)']; 'ok'")
+            reply(json)
+        }
+    }
+
+    private static func escapedForAppleScript(_ text: String) -> String {
+        text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+    }
+
+    /// Runs inside the YouTube Music page. Uses the page's own settings and sign-in cookie, exactly as the page does
+    /// for itself, to ask for one library list (following "continuation" pages up to a limit).
+    private static let libraryScript = #"""
+    (function(){
+      var S='__SLOT__', kind='__KIND__', pid='__ID__';
+      window[S]={state:'running'};
+      (async function(){
+        try{
+          var h=document.documentElement.innerHTML;
+          function g(re){var m=h.match(re);return m?m[1]:null;}
+          var key=g(/"INNERTUBE_API_KEY":"([^"]+)"/), ver=g(/"INNERTUBE_CLIENT_VERSION":"([^"]+)"/), visitor=g(/"VISITOR_DATA":"([^"]+)"/);
+          var ck=document.cookie.match(/(?:^|; )(?:__Secure-3PAPISID|SAPISID)=([^;]+)/);
+          if(!key||!ver||!ck){window[S]={state:'error'};return;}
+          var origin='https://music.youtube.com';
+          async function post(body,extra){
+            var ts=Math.floor(Date.now()/1000);
+            var buf=await crypto.subtle.digest('SHA-1',new TextEncoder().encode(ts+' '+ck[1]+' '+origin));
+            var hash=Array.from(new Uint8Array(buf)).map(function(b){return b.toString(16).padStart(2,'0');}).join('');
+            var r=await fetch('/youtubei/v1/browse?prettyPrint=false&key='+key+(extra||''),{method:'POST',credentials:'include',
+              headers:{'Content-Type':'application/json','Authorization':'SAPISIDHASH '+ts+'_'+hash,'X-Origin':origin,'X-Goog-AuthUser':'0'},
+              body:JSON.stringify(Object.assign({context:{client:{clientName:'WEB_REMIX',clientVersion:ver,hl:'en',visitorData:visitor}}},body))});
+            if(!r.ok) throw new Error('http '+r.status);
+            return r.json();
+          }
+          function runs(t){return t&&t.runs?t.runs.map(function(x){return x.text;}).join(''):'';}
+          function col(cols,i){var c=(cols||[])[i];return c&&c.musicResponsiveListItemFlexColumnRenderer?runs(c.musicResponsiveListItemFlexColumnRenderer.text):'';}
+          var first = kind==='songs'?{browseId:'FEmusic_liked_videos'}:kind==='liked'?{browseId:'VLLM'}:kind==='playlists'?{browseId:'FEmusic_liked_playlists'}:{browseId:'VL'+pid};
+          var items=[], seen={}, body=first, extra='', pages=0;
+          while(body&&pages<12&&items.length<600){
+            var j=await post(body,extra); pages++;
+            var token=null;
+            (function walk(o){
+              if(!o||typeof o!=='object') return;
+              var s=o.musicResponsiveListItemRenderer;
+              if(s){
+                var id=(s.playlistItemData||{}).videoId;
+                if(id&&!seen[id]){
+                  seen[id]=1;
+                  var fx=(s.fixedColumns||[])[0], dur=fx&&fx.musicResponsiveListItemFixedColumnRenderer?runs(fx.musicResponsiveListItemFixedColumnRenderer.text):'';
+                  items.push(['s',id,col(s.flexColumns,0),col(s.flexColumns,1),col(s.flexColumns,2),dur]);
+                }
+                return;
+              }
+              var p=o.musicTwoRowItemRenderer;
+              if(p){
+                var be=(p.navigationEndpoint||{}).browseEndpoint;
+                if(be&&be.browseId&&be.browseId.indexOf('VL')===0&&!seen[be.browseId]){
+                  seen[be.browseId]=1;
+                  items.push(['p',be.browseId.slice(2),runs(p.title),runs(p.subtitle)]);
+                }
+                return;
+              }
+              var c=o.continuationItemRenderer&&o.continuationItemRenderer.continuationEndpoint&&o.continuationItemRenderer.continuationEndpoint.continuationCommand;
+              if(c&&c.token) token=c.token;
+              if(o.nextContinuationData&&o.nextContinuationData.continuation) token=o.nextContinuationData.continuation;
+              for(var k in o) walk(o[k]);
+            })(j);
+            body=token?{continuation:token}:null;
+            extra=token?'&ctoken='+encodeURIComponent(token)+'&continuation='+encodeURIComponent(token)+'&type=next':'';
+          }
+          window[S]={state:'done',items:items};
+        }catch(e){window[S]={state:'error'};}
+      })();
+      return 'started';
+    })()
+    """#
+
     /// The artwork of the song the YouTube Music page is playing, in its largest size, with the song's title
     /// so the caller can tell it is the right song. macOS only passes on a 120-pixel version of the cover.
     /// Needs Chrome's "Allow JavaScript from Apple Events"; without it this just replies with nothing.

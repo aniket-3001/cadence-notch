@@ -256,6 +256,22 @@ final class XPCHelperClient: NSObject {
         }
     }
 
+    /// One list from the user's YouTube Music library, as rows of text (see the helper), or nil if unavailable.
+    nonisolated func youTubeMusicLibrary(kind: String, playlistID: String = "") async -> [[String]]? {
+        do {
+            let service = await MainActor.run { ensureRemoteService() }
+            let json: String? = try await service.withContinuation { service, continuation in
+                service.youTubeMusicLibrary(kind: kind, playlistID: playlistID) { json in
+                    continuation.resume(returning: json)
+                }
+            }
+            guard let json, let data = json.data(using: .utf8) else { return nil }
+            return try JSONSerialization.jsonObject(with: data) as? [[String]]
+        } catch {
+            return nil
+        }
+    }
+
     /// The title and the large cover address of the song the YouTube Music page is playing, if the helper can read them.
     nonisolated func youTubeMusicArtwork() async -> (title: String, url: URL)? {
         do {

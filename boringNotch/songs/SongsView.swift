@@ -23,6 +23,7 @@ struct SongsView: View {
 
                 sourcePicker
             }
+            if search.source == .youTubeLibrary { libraryBar }
             if let notice = search.notice {
                 Text(notice).font(.system(size: 10)).foregroundStyle(.red).lineLimit(1)
             }
@@ -30,6 +31,34 @@ struct SongsView: View {
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 4)
+        .onAppear { search.loadInitial() }
+    }
+
+    /// Liked / Saved / Playlists, or the way back out of an open playlist.
+    private var libraryBar: some View {
+        HStack(spacing: 6) {
+            if let playlist = search.openPlaylist {
+                Button { search.closePlaylist() } label: {
+                    Label("Playlists", systemImage: "chevron.left").font(.system(size: 10))
+                }
+                .buttonStyle(.plain).foregroundStyle(.gray)
+                Text(playlist.title).font(.system(size: 11, weight: .semibold)).lineLimit(1)
+            } else {
+                ForEach(LibrarySection.allCases) { section in
+                    let selected = search.librarySection == section
+                    Button { search.librarySection = section } label: {
+                        Text(section.label)
+                            .font(.system(size: 10, weight: selected ? .semibold : .regular))
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background(Capsule().fill(selected ? Color.white.opacity(0.22) : Color.white.opacity(0.06)))
+                            .foregroundStyle(selected ? Color.white : Color.gray)
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            Spacer(minLength: 0)
+        }
     }
 
     private var sourcePicker: some View {
@@ -58,20 +87,58 @@ struct SongsView: View {
         } else if let message = search.errorMessage {
             Text(message).font(.caption).foregroundStyle(.gray)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if showsPlaylists {
+            ScrollView(.vertical, showsIndicators: false) {
+                LazyVStack(spacing: 2) {
+                    ForEach(search.visiblePlaylists) { playlist in playlistRow(playlist) }
+                }
+            }
+            .onHover { vm.isHoveringScrollableList = $0 }
+            .onDisappear { vm.isHoveringScrollableList = false }
         } else if search.results.isEmpty {
-            Text(search.source == .youTubeMusic ? "Type a song or artist, then tap a result to play it" : "Type a song or artist from your library, then tap a result")
+            Text(emptyHint)
                 .font(.caption).foregroundStyle(.gray)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(spacing: 2) {
-                    ForEach(search.results) { song in row(song) }
+                    ForEach(search.visibleSongs) { song in row(song) }
                 }
             }
             // Scrolling the list must not be mistaken for the swipe-up that closes the notch.
             .onHover { vm.isHoveringScrollableList = $0 }
             .onDisappear { vm.isHoveringScrollableList = false }
         }
+    }
+
+    private var showsPlaylists: Bool {
+        search.source == .youTubeLibrary && search.librarySection == .playlists && search.openPlaylist == nil
+            && !search.playlists.isEmpty
+    }
+
+    private var emptyHint: String {
+        switch search.source {
+        case .youTubeMusic: "Type a song or artist, then tap a result to play it"
+        case .youTubeLibrary: "Pick Liked, Saved or Playlists, then tap a song"
+        case .appleMusicLibrary: "Type a song or artist from your library, then tap a result"
+        }
+    }
+
+    private func playlistRow(_ playlist: LibraryPlaylist) -> some View {
+        Button { search.open(playlist) } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "music.note.list").font(.system(size: 10)).frame(width: 14).foregroundStyle(.gray)
+                Text(playlist.title).font(.system(size: 12, weight: .medium)).lineLimit(1)
+                Spacer(minLength: 8)
+                Text(playlist.subtitle).font(.system(size: 9)).foregroundStyle(.gray).lineLimit(1)
+                    .frame(maxWidth: 150, alignment: .trailing)
+                Image(systemName: "chevron.right").font(.system(size: 9)).foregroundStyle(.gray)
+            }
+            .padding(.horizontal, 8).padding(.vertical, 4)
+            .foregroundStyle(.white)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func row(_ song: SongResult) -> some View {

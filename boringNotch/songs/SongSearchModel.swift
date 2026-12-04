@@ -23,22 +23,100 @@ final class SongSearchModel: ObservableObject {
             guard source != oldValue else { return }
             UserDefaults.standard.set(source.rawValue, forKey: "songsSource")
             results = []
+            playlists = []
+            openPlaylist = nil
             startedID = nil
             notice = nil
             errorMessage = nil
-            submit()
+            if source == .youTubeLibrary { loadLibrary() } else { submit() }
         }
     }
+
+    // MARK: - YouTube Music library ("My Library")
+
+    @Published var librarySection: LibrarySection = .liked {
+        didSet {
+            guard librarySection != oldValue else { return }
+            openPlaylist = nil
+            loadLibrary()
+        }
+    }
+    @Published private(set) var playlists: [LibraryPlaylist] = []
+    /// The playlist being looked at inside the Playlists section.
+    @Published private(set) var openPlaylist: LibraryPlaylist?
+
+    /// What the list shows: the loaded songs, narrowed by whatever is typed in the box.
+    var visibleSongs: [SongResult] {
+        let text = query.trimmingCharacters(in: .whitespaces)
+        guard source == .youTubeLibrary, !text.isEmpty else { return results }
+        return results.filter { [$0.title, $0.artist, $0.album ?? ""].contains { $0.localizedCaseInsensitiveContains(text) } }
+    }
+
+    var visiblePlaylists: [LibraryPlaylist] {
+        let text = query.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return playlists }
+        return playlists.filter { $0.title.localizedCaseInsensitiveContains(text) }
+    }
+
+    /// Loads the library when the tab opens already set to "My Library".
+    func loadInitial() {
+        guard source == .youTubeLibrary, results.isEmpty, playlists.isEmpty, !isLoading else { return }
+        loadLibrary()
+    }
+
+    func open(_ playlist: LibraryPlaylist) {
+        openPlaylist = playlist
+        query = ""
+        loadLibrary()
+    }
+
+    func closePlaylist() {
+        openPlaylist = nil
+        query = ""
+        loadLibrary()
+    }
+
+    private func loadLibrary() {
+        searchTask?.cancel()
+        errorMessage = nil
+        isLoading = true
+        results = []
+        playlists = []
+        let section = librarySection
+        let playlist = openPlaylist
+        searchTask = Task { [weak self] in
+            if section == .playlists, playlist == nil {
+                let list = await YouTubeLibrary.playlists()
+                guard !Task.isCancelled else { return }
+                self?.playlists = list ?? []
+                self?.errorMessage = list == nil ? Self.libraryUnavailable : (list?.isEmpty == true ? "No playlists" : nil)
+            } else {
+                let songs: [SongResult]?
+                if let playlist {
+                    songs = await YouTubeLibrary.songs("playlist", playlistID: playlist.id)
+                } else {
+                    songs = await YouTubeLibrary.songs(section == .liked ? "liked" : "songs")
+                }
+                guard !Task.isCancelled else { return }
+                self?.results = songs ?? []
+                self?.errorMessage = songs == nil ? Self.libraryUnavailable : (songs?.isEmpty == true ? "No songs here" : nil)
+            }
+            self?.isLoading = false
+        }
+    }
+
+    private static let libraryUnavailable = "Couldn't read your YouTube Music library. Play any song once so the app is open, and turn on Chrome's View → Developer → Allow JavaScript from Apple Events."
 
     /// What the tab should search first. Whatever is playing right now comes first, so you can
     /// add to it without switching; otherwise the source you used last.
     private static func initialSource() -> SongSource {
+        let saved = SongSource(rawValue: UserDefaults.standard.string(forKey: "songsSource") ?? "")
         let music = MusicManager.shared
         if music.isPlaying, let app = music.bundleIdentifier {
             if app == "com.apple.Music" { return .appleMusicLibrary }
-            if app.hasPrefix("com.google.Chrome") { return .youTubeMusic }
+            if app.hasPrefix("com.google.Chrome") { return saved == .youTubeLibrary ? .youTubeLibrary : .youTubeMusic }
         }
-        return SongSource(rawValue: UserDefaults.standard.string(forKey: "songsSource") ?? "") ?? .youTubeMusic
+        return saved ?? .youTubeMusic
     }
 
     private var searchTask: Task<Void, Never>?
@@ -48,6 +126,8 @@ final class SongSearchModel: ObservableObject {
     /// Called as the user types; waits for a pause before searching.
     func queryChanged() {
         typingTask?.cancel()
+        // In "My Library" the box just narrows the loaded list.
+        guard source != .youTubeLibrary else { return }
         let text = query.trimmingCharacters(in: .whitespaces)
         guard text.count >= 2 else {
             if text.isEmpty { clear() }
@@ -62,6 +142,7 @@ final class SongSearchModel: ObservableObject {
 
     func submit() {
         typingTask?.cancel()
+        guard source != .youTubeLibrary else { return }
         let text = query.trimmingCharacters(in: .whitespaces)
         if !text.isEmpty { search(text) }
     }
@@ -72,7 +153,7 @@ final class SongSearchModel: ObservableObject {
         Task { [weak self] in
             let started: Bool
             switch song.source {
-            case .youTubeMusic: started = await YouTubeMusicLauncher.play(song)
+            case .youTubeMusic, .youTubeLibrary: started = await YouTubeMusicLauncher.play(song)
             case .appleMusicLibrary: started = await Self.playInMusic(song)
             }
             if !started {
@@ -106,7 +187,7 @@ final class SongSearchModel: ObservableObject {
             do {
                 let songs: [SongResult]
                 switch source {
-                case .youTubeMusic: songs = try await SongSearchClient.shared.search(text)
+                case .youTubeMusic, .youTubeLibrary: songs = try await SongSearchClient.shared.search(text)
                 case .appleMusicLibrary: songs = try await AppleMusicLibrary.search(text)
                 }
                 guard !Task.isCancelled else { return }

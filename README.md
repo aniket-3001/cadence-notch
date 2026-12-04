@@ -16,6 +16,12 @@ Cadence is free and open source (GPL-3.0). It is built on top of two great open-
 - Daily stats: focus time and completed sessions
 - Optional "Music" toggle: plays whatever you listen to while you focus and pauses it on breaks
 
+**Radio tab** (new in Cadence)
+- Play internet radio right from the notch, with no Spotify or YouTube Music needed
+- Search thousands of stations, or tap a style: lo-fi, ambient, chill, jazz, classical, piano
+- Shows the track that's playing, and keeps a list of favorite stations
+- Station data comes from the free, open [Radio Browser](https://www.radio-browser.info) directory
+
 **Everything from Boring Notch**
 - Now-playing controls for Apple Music and Spotify, with album art
 - A file shelf, calendar view, camera mirror, and battery and volume HUDs in the notch
@@ -49,7 +55,10 @@ Cadence may ask for permission to control Music or Spotify, to read your calenda
 
 ## Privacy
 
-Cadence has no analytics or accounts. The only network request it makes on its own is a lyrics lookup on [lrclib.net](https://lrclib.net), which sends the song title and artist and only happens when lyrics are shown.
+Cadence has no analytics or accounts. Its network requests are:
+
+- **Radio:** station searches go to [Radio Browser](https://www.radio-browser.info) (your search text and a "Cadence" user-agent), and starting a station sends that station's id there so the directory can rank popular stations. The audio itself streams straight from the station, and the track title is read from the same stream.
+- **Lyrics:** a lookup on [lrclib.net](https://lrclib.net) that sends the song title and artist, only when lyrics are shown.
 
 ## Credits
 
@@ -64,6 +73,7 @@ Both projects' licences, and those of the libraries they use, are in [`THIRD_PAR
 
 ## Roadmap
 
+- Play your own music files, with no other app
 - More recorded ambient sounds (café, lofi) from freely licensed sources
 - Desktop notifications when a session ends
 - Custom timer lengths

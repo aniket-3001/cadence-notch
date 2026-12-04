@@ -126,6 +126,27 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
         reply(nil)
     }
 
+    /// The artwork of the song the YouTube Music page is playing, in its largest size, with the song's title
+    /// so the caller can tell it is the right song. macOS only passes on a 120-pixel version of the cover.
+    /// Needs Chrome's "Allow JavaScript from Apple Events"; without it this just replies with nothing.
+    @objc func youTubeMusicArtwork(with reply: @escaping (String?, String?) -> Void) {
+        DispatchQueue.global(qos: .utility).async {
+            guard !NSRunningApplication.runningApplications(withBundleIdentifier: "com.google.Chrome").isEmpty,
+                  let json = Self.runAppleScript(Self.onMusicTab("""
+                  return execute t javascript "(function(){var m=navigator.mediaSession.metadata;if(!m||!m.artwork||!m.artwork.length){return '';}var b=m.artwork[0],n=0;m.artwork.forEach(function(a){var s=parseInt(a.sizes)||0;if(s>n){n=s;b=a;}});return JSON.stringify({t:m.title,u:b.src});})()"
+                  """)),
+                  let object = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: String],
+                  let title = object["t"], let link = object["u"],
+                  let url = URL(string: link), url.scheme == "https", let host = url.host,
+                  ["googleusercontent.com", "ggpht.com", "ytimg.com"].contains(where: { host == $0 || host.hasSuffix("." + $0) })
+            else {
+                reply(nil, nil)
+                return
+            }
+            reply(title, link)
+        }
+    }
+
     /// The sandboxed app cannot hand a web link to the YouTube Music app (macOS refuses links to apps
     /// that don't declare web links, for sandboxed callers only), so this helper does it.
     /// It only ever opens `https://music.youtube.com/watch?v=<song id>`, never any other address.

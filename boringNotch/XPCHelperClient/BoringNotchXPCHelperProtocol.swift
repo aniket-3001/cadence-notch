@@ -24,5 +24,8 @@ import Foundation
     // (the YouTube Music app brings itself to the front when it receives a link).
     // Only a song id is accepted; the helper builds the web address itself.
     func openYouTubeMusicSong(videoID: String, appBundleID: String, restoreFocusTo: String, with reply: @escaping (Bool) -> Void)
+    // The cover of the song the YouTube Music page is playing, in its largest size, with the song's title.
+    // Replies with nothing if Chrome's scripting isn't allowed. Only Google image addresses are returned.
+    func youTubeMusicArtwork(with reply: @escaping (String?, String?) -> Void)
 }
 

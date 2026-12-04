@@ -242,6 +242,22 @@ final class XPCHelperClient: NSObject {
         }
     }
 
+    /// The title and the large cover address of the song the YouTube Music page is playing, if the helper can read them.
+    nonisolated func youTubeMusicArtwork() async -> (title: String, url: URL)? {
+        do {
+            let service = await MainActor.run { ensureRemoteService() }
+            let pair: (String?, String?) = try await service.withContinuation { service, continuation in
+                service.youTubeMusicArtwork { title, link in
+                    continuation.resume(returning: (title, link))
+                }
+            }
+            guard let title = pair.0, let link = pair.1, let url = URL(string: link) else { return nil }
+            return (title, url)
+        } catch {
+            return nil
+        }
+    }
+
     nonisolated func setScreenBrightness(_ value: Float) async -> Bool {
         do {
             let service = await MainActor.run {

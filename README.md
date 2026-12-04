@@ -14,6 +14,7 @@ Cadence is free and open source (GPL-3.0). It is built on top of two great open-
 - Chimes when a focus session or a break ends (macOS system sounds)
 - Background sounds to focus to (rain and forest recordings, plus brown, pink and white noise), played only during focus phases, with a volume slider
 - Daily stats: focus time and completed sessions
+- Optional "Music" toggle: plays whatever you listen to while you focus and pauses it on breaks
 
 **Everything from Boring Notch**
 - Now-playing controls for Apple Music and Spotify, with album art

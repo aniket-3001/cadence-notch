@@ -351,6 +351,8 @@ struct ContentView: View {
                         ShelfView()
                     case .focus:
                         FocusView()
+                    case .radio:
+                        RadioView()
                     }
                 }
                 .transition(

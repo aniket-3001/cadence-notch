@@ -18,7 +18,8 @@ let tabs = [
     TabModel(label: "Home", icon: "house.fill", view: .home),
     TabModel(label: "Shelf", icon: "tray.fill", view: .shelf),
     TabModel(label: "Focus", icon: "timer", view: .focus),
-    TabModel(label: "Radio", icon: "dot.radiowaves.left.and.right", view: .radio)
+    TabModel(label: "Radio", icon: "dot.radiowaves.left.and.right", view: .radio),
+    TabModel(label: "Songs", icon: "magnifyingglass", view: .songs)
 ]
 
 struct TabSelectionView: View {

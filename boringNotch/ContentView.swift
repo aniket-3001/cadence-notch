@@ -353,6 +353,8 @@ struct ContentView: View {
                         FocusView()
                     case .radio:
                         RadioView()
+                    case .songs:
+                        SongsView()
                     }
                 }
                 .transition(

@@ -29,6 +29,7 @@ public enum NotchViews {
     case shelf
     case focus
     case radio
+    case songs
 }
 
 enum SettingsEnum {

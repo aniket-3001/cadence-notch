@@ -130,10 +130,11 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
     /// that don't declare web links, for sandboxed callers only), so this helper does it.
     /// It only ever opens `https://music.youtube.com/watch?v=<song id>`, never any other address.
     ///
-    /// If the YouTube Music window is already open, it is pointed at the new song in place, using
-    /// Chrome's scripting. Otherwise (first song, or Chrome scripting isn't allowed) any old YouTube Music
-    /// app is closed and Chrome opens the song in a fresh one, so only one player ever exists.
-    /// Once the song is playing, the app is hidden so it doesn't sit on the user's screen.
+    /// If the YouTube Music window is already open, Chrome's scripting points it at the new song in place.
+    /// Otherwise (first song, or scripting isn't allowed) any old YouTube Music app is closed and the song
+    /// is opened in a fresh one, so only one player ever exists. Either way the app takes the screen for a
+    /// moment, so the helper hands it straight back to the app the user was in, then hides the app once the
+    /// song is playing.
     @objc func openYouTubeMusicSong(videoID: String, appBundleID: String, restoreFocusTo: String, with reply: @escaping (Bool) -> Void) {
         let chromeAppPrefix = "com.google.Chrome.app."
         let bundleIDPattern = "^[A-Za-z0-9.-]+$"
@@ -153,9 +154,9 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
         let chromeIsRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.google.Chrome").isEmpty
 
         // Best case: the window is already open. Point it at the new song, with no restart.
-        if chromeIsRunning, let previousTitle = Self.openSongInExistingWindow(songURL) {
+        if chromeIsRunning, Self.openSongInExistingWindow(songURL) {
             reply(true)
-            Self.hideWhenPlaying(appBundleID: appBundleID, restoreFocusTo: restoreFocusTo, previousTitle: previousTitle)
+            Self.settle(appBundleID: appBundleID, restoreFocusTo: restoreFocusTo)
             return
         }
 
@@ -187,43 +188,26 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
         }
         reply(started)
         guard started else { return }
-        Self.hideWhenPlaying(appBundleID: appBundleID, restoreFocusTo: restoreFocusTo, previousTitle: nil)
+        Self.settle(appBundleID: appBundleID, restoreFocusTo: restoreFocusTo)
     }
 
     // MARK: - YouTube Music window handling
 
-    private static let noWindowMarker = "<<no-window>>"
-
-    /// Points an already-open YouTube Music window at `url`. Returns the title it had before, or nil if
-    /// there is no such window or Chrome's scripting isn't allowed (the caller then opens a new window).
-    private static func openSongInExistingWindow(_ url: String) -> String? {
-        let output = runAppleScript("""
-        tell application "Google Chrome"
-            repeat with w in windows
-                set t to active tab of w
-                if (URL of t) starts with "https://music.youtube.com/" then
-                    set previousTitle to title of t
-                    set URL of t to "\(url)"
-                    return previousTitle
-                end if
-            end repeat
-            return "\(noWindowMarker)"
-        end tell
-        """)
-        guard let output, output != noWindowMarker else { return nil }
-        return output
-    }
-
-    private static func currentSongTitle() -> String? {
+    /// Points an already-open YouTube Music window at `url`. False if there is no such window or Chrome's
+    /// scripting isn't allowed (the caller then opens a new window).
+    private static func openSongInExistingWindow(_ url: String) -> Bool {
         runAppleScript("""
         tell application "Google Chrome"
             repeat with w in windows
                 set t to active tab of w
-                if (URL of t) starts with "https://music.youtube.com/" then return title of t
+                if (URL of t) starts with "https://music.youtube.com/" then
+                    set URL of t to "\(url)"
+                    return "ok"
+                end if
             end repeat
-            return ""
+            return "none"
         end tell
-        """)
+        """) == "ok"
     }
 
     /// Runs a script with a short time limit, so a permission prompt left unanswered can't stall playback.
@@ -245,30 +229,37 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
         return String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// The YouTube Music app takes the screen when it opens a song, and only starts the song once its window
-    /// is up. So: wait until the song is really playing, then hide the app (the music keeps playing) and
-    /// hand the screen back to the app the user was in.
-    private static func hideWhenPlaying(appBundleID: String, restoreFocusTo: String, previousTitle: String?) {
-        // Without this, macOS may stop this helper as idle before the app has been hidden.
+    /// After a song is handed to the YouTube Music app:
+    /// 1. For the first moments, whenever the app grabs the keyboard, hand it straight back to the app the
+    ///    user was in (it is in front for well under a second). The song still starts.
+    /// 2. Once the song is really playing, hide the app so its window isn't left on screen, and make sure
+    ///    the user's app still has the keyboard.
+    private static func settle(appBundleID: String, restoreFocusTo: String) {
+        // Without this, macOS may stop this helper as idle before it has finished.
         ProcessInfo.processInfo.disableSuddenTermination()
         DispatchQueue.global().async {
             defer { ProcessInfo.processInfo.enableSuddenTermination() }
             let startedAt = Date()
+            var hidden = false
             while Date().timeIntervalSince(startedAt) < 25 {
-                Thread.sleep(forTimeInterval: 0.25)
+                Thread.sleep(forTimeInterval: 0.03)
                 let elapsed = Date().timeIntervalSince(startedAt)
-                // Under about 2.5 seconds, audio is more likely something else playing in Chrome.
-                guard elapsed >= 2.5, chromeIsPlayingAudio() else { continue }
-                // Switching in place: the old song keeps sounding until the new page has loaded.
-                if let previousTitle, elapsed < 6, currentSongTitle() == previousTitle { continue }
-                guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: appBundleID).first else { return }
-                if hasVisibleWindow(processID: app.processIdentifier) {
-                    app.hide()       // it ignores this for a moment while it is still starting, so keep trying
-                    continue
+                let front = frontmostBundleID()
+                if front == appBundleID, !restoreFocusTo.isEmpty {
+                    _ = run(["-b", restoreFocusTo])
                 }
-                let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
-                if !restoreFocusTo.isEmpty, front != restoreFocusTo { _ = run(["-b", restoreFocusTo]) }
-                return
+                // Under about 3 seconds, audio is more likely the old song or something else in Chrome.
+                if !hidden, elapsed >= 3, chromeIsPlayingAudio() {
+                    NSRunningApplication.runningApplications(withBundleIdentifier: appBundleID).forEach { $0.hide() }
+                    hidden = true
+                    // Hiding the front app hands the keyboard to some other app; keep watching for a moment.
+                    let hiddenAt = Date()
+                    while Date().timeIntervalSince(hiddenAt) < 1.5 {
+                        Thread.sleep(forTimeInterval: 0.1)
+                        if !restoreFocusTo.isEmpty, frontmostBundleID() != restoreFocusTo { _ = run(["-b", restoreFocusTo]) }
+                    }
+                    return
+                }
             }
         }
     }
@@ -287,14 +278,27 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
         return false
     }
 
-    private static func hasVisibleWindow(processID: pid_t) -> Bool {
-        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-        return windows.contains { window in
-            guard (window[kCGWindowOwnerPID as String] as? Int32) == processID,
-                  (window[kCGWindowLayer as String] as? Int) == 0,
-                  let bounds = window[kCGWindowBounds as String] as? [String: CGFloat] else { return false }
-            return (bounds["Width"] ?? 0) > 300 && (bounds["Height"] ?? 0) > 300
+    /// The app that has the keyboard right now. (NSWorkspace's answer goes stale in a background service, so
+    /// this asks macOS directly with `lsappinfo`.)
+    private static func frontmostBundleID() -> String {
+        func capture(_ arguments: [String]) -> String? {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/lsappinfo")
+            process.arguments = arguments
+            let pipe = Pipe()
+            process.standardOutput = pipe
+            process.standardError = FileHandle.nullDevice
+            guard (try? process.run()) != nil else { return nil }
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            return String(data: data, encoding: .utf8)
         }
+        guard let asn = capture(["front"])?.trimmingCharacters(in: .whitespacesAndNewlines), !asn.isEmpty,
+              let info = capture(["info", "-only", "bundleid", asn]),
+              let start = info.range(of: "bundleID=\"") else { return "" }
+        let rest = info[start.upperBound...]
+        guard let end = rest.firstIndex(of: "\"") else { return "" }
+        return String(rest[..<end])
     }
 
     private static func run(_ arguments: [String]) -> Bool {

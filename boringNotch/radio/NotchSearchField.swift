@@ -62,6 +62,7 @@ final class KeyableTextField: NSTextField {
     private var holdingInteraction = false
     /// The app that had the keyboard before we took it, so typing can be handed back to it.
     private var previousApp: NSRunningApplication?
+    private var resignObserver: NSObjectProtocol?
 
     override func becomeFirstResponder() -> Bool {
         if let panel = window as? BoringNotchSkyLightWindow {
@@ -74,6 +75,16 @@ final class KeyableTextField: NSTextField {
         if accepted, !holdingInteraction {
             holdingInteraction = true
             Task { @MainActor in SharingStateManager.shared.beginInteraction() }
+            // If the notch loses the keyboard (you clicked into another app), editing is over:
+            // let go of the hold, or the notch would stay open forever.
+            if let panel = window {
+                resignObserver = NotificationCenter.default.addObserver(
+                    forName: NSWindow.didResignKeyNotification, object: panel, queue: .main
+                ) { [weak self] _ in
+                    self?.window?.makeFirstResponder(nil)
+                    self?.release(restoreFocus: false)
+                }
+            }
         }
         return accepted
     }
@@ -88,12 +99,20 @@ final class KeyableTextField: NSTextField {
         super.removeFromSuperview()
     }
 
-    private func release() {
+    private func release(restoreFocus: Bool = true) {
+        if let observer = resignObserver {
+            NotificationCenter.default.removeObserver(observer)
+            resignObserver = nil
+        }
         if let panel = window as? BoringNotchSkyLightWindow {
             panel.allowsKeyboardInput = false
         }
         if holdingInteraction {
-            previousApp?.activate()      // give the keyboard back to what the user was using
+            // Give the keyboard back to what the user was using, but never pull focus away from
+            // an app they have just moved to themselves.
+            if restoreFocus, NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier {
+                previousApp?.activate()
+            }
             previousApp = nil
             holdingInteraction = false
             Task { @MainActor in SharingStateManager.shared.endInteraction() }

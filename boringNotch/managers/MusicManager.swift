@@ -760,12 +760,14 @@ class MusicManager: ObservableObject {
 
     func nextTrack() {
         Task {
+            if bundleIdentifier == "com.apple.Music", await AppleMusicLibrary.step(1) { return }
             await activeController?.nextTrack()
         }
     }
 
     func previousTrack() {
         Task {
+            if bundleIdentifier == "com.apple.Music", await AppleMusicLibrary.step(-1) { return }
             await activeController?.previousTrack()
         }
     }

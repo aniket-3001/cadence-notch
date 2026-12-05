@@ -73,6 +73,40 @@ enum AppleMusicLibrary {
         }
     }
 
+    // MARK: - Next / previous
+
+    /// Music plays a song started from a script on its own, with nothing queued after it, so
+    /// its Next and Previous buttons do nothing. We remember the list the song was picked from
+    /// (the search results on screen) and step through it ourselves.
+    @MainActor static var queue: [String] = []
+
+    /// Moves to the next (`offset` 1) or previous (-1) song of the remembered list.
+    /// Returns false when the current song isn't from it, so the normal command should run.
+    @MainActor
+    static func step(_ offset: Int) async -> Bool {
+        guard !queue.isEmpty,
+              let current = try? await run("tell application \"Music\" to return persistent ID of current track")?.stringValue,
+              let index = queue.firstIndex(of: current) else { return false }
+
+        // Like the real Previous button: past the first few seconds it restarts the song.
+        if offset < 0,
+           let seconds = try? await run("tell application \"Music\" to return player position")?.doubleValue,
+           seconds > 3 {
+            _ = try? await run("tell application \"Music\" to set player position to 0")
+            return true
+        }
+
+        let target = index + offset
+        guard queue.indices.contains(target) else { return true }   // end of the list: stay put
+        let id = queue[target]
+        guard id.allSatisfy(\.isHexDigit) else { return false }
+        return (try? await run("""
+        tell application "Music"
+            play (first track of library playlist 1 whose persistent ID is "\(id)")
+        end tell
+        """)) != nil
+    }
+
     /// Makes text safe to place inside an AppleScript string.
     private static func escaped(_ text: String) -> String {
         text.replacingOccurrences(of: "\\", with: "\\\\")

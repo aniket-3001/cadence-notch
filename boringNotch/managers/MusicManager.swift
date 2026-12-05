@@ -700,8 +700,12 @@ class MusicManager: ObservableObject {
             _ = try? await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
             // A freshly opened app ignores "play" until it has finished loading, so keep asking
             // until it reports that it is playing (or give up after about 12 seconds).
+            // The system play command resumes the song the app had open; the app's own "play" is
+            // a fallback for when it has nothing queued.
             for _ in 0..<16 {
                 try? await Task.sleep(for: .milliseconds(750))
+                await self.activeController?.play()
+                try? await Task.sleep(for: .milliseconds(400))
                 let state = try? await AppleScriptHelper.execute(app.script)?.stringValue
                 if state == "playing" { return }
             }

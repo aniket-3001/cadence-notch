@@ -326,6 +326,7 @@
 		1F0C5E012F00000000A1B2C3 /* focus */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = focus; sourceTree = "<group>"; };
 		1F0C5E022F00000000A1B2C3 /* radio */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = radio; sourceTree = "<group>"; };
 		1F0C5E032F00000000A1B2C3 /* songs */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = songs; sourceTree = "<group>"; };
+		1F0C5E042F00000000A1B2C3 /* interaction */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = interaction; sourceTree = "<group>"; };
 		11F748502EC9AABA00F841DB /* BoringNotchXPCHelper */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (11F7485C2EC9AABA00F841DB /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = BoringNotchXPCHelper; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
@@ -589,6 +590,7 @@
 				1F0C5E012F00000000A1B2C3 /* focus */,
 				1F0C5E022F00000000A1B2C3 /* radio */,
 				1F0C5E032F00000000A1B2C3 /* songs */,
+				1F0C5E042F00000000A1B2C3 /* interaction */,
 				11CC44A12CEE614100C7244B /* BoringViewCoordinator.swift */,
 			);
 			path = boringNotch;
@@ -808,6 +810,7 @@
 				1F0C5E012F00000000A1B2C3 /* focus */,
 				1F0C5E022F00000000A1B2C3 /* radio */,
 				1F0C5E032F00000000A1B2C3 /* songs */,
+				1F0C5E042F00000000A1B2C3 /* interaction */,
 			);
 			name = boringNotch;
 			packageProductDependencies = (

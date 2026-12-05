@@ -77,6 +77,15 @@ class MusicManager: ObservableObject {
             }
             .store(in: &cancellables)
 
+        // When the app that was playing quits, forget its song instead of showing it forever.
+        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] note in
+                let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                self?.sourceAppQuit(app?.bundleIdentifier)
+            }
+            .store(in: &cancellables)
+
         // Initialize deprecation check asynchronously
         Task { @MainActor in
             do {
@@ -275,6 +284,7 @@ class MusicManager: ObservableObject {
 
         if state.bundleIdentifier != self.bundleIdentifier {
             self.bundleIdentifier = state.bundleIdentifier
+            if !state.bundleIdentifier.isEmpty { lastSourceBundleID = state.bundleIdentifier }
             // Update volume control support from active controller
             self.volumeControlSupported = activeController?.supportsVolumeControl ?? false
         }
@@ -642,14 +652,69 @@ class MusicManager: ObservableObject {
         }
     }
 
+    // MARK: - Source app quit / relaunch
+
+    /// The last app that reported a song, kept even after the notch forgets the song.
+    private var lastSourceBundleID: String?
+
+    private static let relaunchableApps: [String: (name: String, script: String)] = [
+        "com.apple.Music": ("Music", "tell application \"Music\" to play"),
+        "com.spotify.client": ("Spotify", "tell application \"Spotify\" to play"),
+    ]
+
+    /// Clears the song from the notch once the app that was playing it has quit.
+    private func sourceAppQuit(_ quitBundleID: String?) {
+        guard let quitBundleID, quitBundleID == bundleIdentifier else { return }
+        withAnimation(.smooth) {
+            isPlaying = false
+            isPlayerIdle = true
+            songTitle = "I'm Handsome"
+            artistName = "Me"
+            album = "Self Love"
+            albumArt = defaultImage
+            usingAppIconForArtwork = false
+            elapsedTime = 0
+            songDuration = 0
+            bundleIdentifier = nil
+            currentLyrics = ""
+            syncedLyrics = []
+        }
+        artworkData = nil
+        lastArtworkTitle = "I'm Handsome"
+        lastArtworkArtist = "Me"
+        lastArtworkAlbum = "Self Love"
+        lastArtworkBundleIdentifier = nil
+    }
+
+    /// When the app that last played has quit, the system's play command only reopens it and
+    /// shows a banner without playing anything. Open it and press play ourselves instead.
+    /// Returns true when it handled the request.
+    private func relaunchLastSourceAndPlay() -> Bool {
+        guard bundleIdentifier == nil, let id = lastSourceBundleID,
+              let app = Self.relaunchableApps[id],
+              NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty,
+              let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return false }
+        Task {
+            let configuration = NSWorkspace.OpenConfiguration()
+            configuration.activates = false
+            _ = try? await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
+            // Give the app a moment to finish starting before asking it to play.
+            try? await Task.sleep(for: .seconds(2))
+            try? await AppleScriptHelper.executeVoid(app.script)
+        }
+        return true
+    }
+
     // MARK: - Public Methods for controlling playback
     func playPause() {
+        if relaunchLastSourceAndPlay() { return }
         Task {
             await activeController?.togglePlay()
         }
     }
 
     func play() {
+        if relaunchLastSourceAndPlay() { return }
         Task {
             await activeController?.play()
         }
@@ -674,6 +739,7 @@ class MusicManager: ObservableObject {
     }
     
     func togglePlay() {
+        if relaunchLastSourceAndPlay() { return }
         Task {
             await activeController?.togglePlay()
         }

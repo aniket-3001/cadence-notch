@@ -2,6 +2,9 @@
 //  FocusView.swift
 //  The "Focus" tab shown inside the open notch.
 //
+//  Styled after Apple's own apps: SF Rounded numerals, SF Symbols, soft glass-like capsules
+//  and a gradient progress ring. Everything fits in the notch's fixed height.
+//
 
 import SwiftUI
 
@@ -9,17 +12,32 @@ struct FocusView: View {
     @ObservedObject private var focus = FocusManager.shared
 
     var body: some View {
-        HStack(spacing: 22) {
+        HStack(spacing: 24) {
             timerRing
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 11) {
                 header
                 controls
-                options
+                soundRow
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, 22)
         .padding(.vertical, 6)
+        .animation(.smooth(duration: 0.3), value: focus.phase)
+        .animation(.smooth(duration: 0.3), value: focus.runState)
+    }
+
+    // MARK: Colours
+
+    private var tint: Color {
+        focus.phase.isBreak ? Color(red: 0.30, green: 0.85, blue: 0.62) : Color(red: 1.0, green: 0.60, blue: 0.20)
+    }
+
+    private var tintGradient: LinearGradient {
+        let colors: [Color] = focus.phase.isBreak
+            ? [Color(red: 0.42, green: 0.92, blue: 0.72), Color(red: 0.20, green: 0.74, blue: 0.62)]
+            : [Color(red: 1.0, green: 0.72, blue: 0.28), Color(red: 1.0, green: 0.45, blue: 0.22)]
+        return LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
     // MARK: Timer ring
@@ -27,27 +45,36 @@ struct FocusView: View {
     private var timerRing: some View {
         ZStack {
             Circle()
-                .stroke(Color.white.opacity(0.12), lineWidth: 7)
+                .stroke(Color.white.opacity(0.09), lineWidth: 8)
             Circle()
-                .trim(from: 0, to: focus.progress)
-                .stroke(ringColor, style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                .trim(from: 0, to: max(focus.progress, 0.001))
+                .stroke(
+                    AngularGradient(
+                        gradient: Gradient(colors: focus.phase.isBreak
+                            ? [Color(red: 0.20, green: 0.74, blue: 0.62), Color(red: 0.42, green: 0.92, blue: 0.72)]
+                            : [Color(red: 1.0, green: 0.45, blue: 0.22), Color(red: 1.0, green: 0.74, blue: 0.30)]),
+                        center: .center
+                    ),
+                    style: StrokeStyle(lineWidth: 8, lineCap: .round)
+                )
                 .rotationEffect(.degrees(-90))
+                .shadow(color: tint.opacity(0.35), radius: 6)
                 .animation(.linear(duration: 0.25), value: focus.progress)
-            VStack(spacing: 2) {
+            VStack(spacing: 3) {
                 Text(timeString)
-                    .font(.system(size: 26, weight: .semibold, design: .rounded))
+                    .font(.system(size: 31, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(.white)
-                Text(focus.phase.title)
-                    .font(.caption2)
-                    .foregroundStyle(.gray)
+                    .contentTransition(.numericText(countsDown: true))
+                    .animation(.snappy, value: focus.remainingSeconds)
+                Text(focus.phase.title.uppercased())
+                    .font(.system(size: 9, weight: .semibold))
+                    .tracking(1.4)
+                    .foregroundStyle(tint)
             }
         }
-        .frame(width: 118, height: 118)
-    }
-
-    private var ringColor: Color {
-        focus.phase.isBreak ? .green : .orange
+        .frame(width: 124, height: 124)
+        .padding(4)
     }
 
     private var timeString: String {
@@ -60,41 +87,48 @@ struct FocusView: View {
         HStack(spacing: 10) {
             HStack(spacing: 5) {
                 ForEach(0..<focus.preset.roundsBeforeLongBreak, id: \.self) { index in
-                    Circle()
-                        .fill(index < focus.completedRounds ? Color.orange : Color.white.opacity(0.18))
-                        .frame(width: 8, height: 8)
+                    Capsule()
+                        .fill(index < focus.completedRounds ? AnyShapeStyle(tintGradient) : AnyShapeStyle(Color.white.opacity(0.16)))
+                        .frame(width: index < focus.completedRounds ? 18 : 8, height: 6)
                 }
             }
+            .help("Rounds done before the long break")
             Spacer(minLength: 0)
             Text(todayString)
-                .font(.caption)
-                .foregroundStyle(.gray)
+                .font(.system(size: 11, weight: .medium, design: .rounded))
+                .foregroundStyle(.secondary)
         }
     }
 
     private var todayString: String {
         let minutes = focus.today.focusSeconds / 60
         let time = minutes >= 60 ? "\(minutes / 60)h \(minutes % 60)m" : "\(minutes)m"
-        return "Today: \(time) · \(focus.today.sessions) sessions"
+        let count = focus.today.sessions
+        return "Today  \(time) · \(count) \(count == 1 ? "session" : "sessions")"
     }
 
     // MARK: Controls
 
     private var controls: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             Button(action: focus.toggle) {
                 Label(primaryTitle, systemImage: primaryIcon)
-                    .font(.system(size: 13, weight: .semibold))
-                    .frame(minWidth: 84)
-                    .padding(.vertical, 7)
-                    .padding(.horizontal, 12)
-                    .background(Capsule().fill(Color.orange))
-                    .foregroundStyle(.black)
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .frame(minWidth: 70)
+                    .padding(.vertical, 8)
+                    .padding(.horizontal, 14)
+                    .background(Capsule().fill(tintGradient))
+                    .shadow(color: tint.opacity(0.30), radius: 6, y: 2)
+                    .foregroundStyle(.black.opacity(0.85))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
 
-            iconButton("forward.end.fill", help: "Skip to next phase", action: focus.skip)
-            iconButton("arrow.counterclockwise", help: "Reset", action: focus.reset)
+            pillButton("Skip", icon: "forward.end.fill", help: "Finish this phase now and move on to the next one", action: focus.skip)
+            pillButton("Reset", icon: "arrow.counterclockwise", help: "Stop and go back to the start of a fresh round", action: focus.reset)
+
+            Spacer(minLength: 0)
+
+            musicToggle
         }
     }
 
@@ -110,72 +144,164 @@ struct FocusView: View {
         focus.runState == .running ? "pause.fill" : "play.fill"
     }
 
-    private func iconButton(_ name: String, help: String, action: @escaping () -> Void) -> some View {
+    private func pillButton(_ title: String, icon: String, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: name)
-                .font(.system(size: 12, weight: .semibold))
-                .frame(width: 30, height: 30)
-                .background(Circle().fill(Color.white.opacity(0.12)))
-                .foregroundStyle(.white)
+            Label(title, systemImage: icon)
+                .font(.system(size: 11, weight: .medium, design: .rounded))
+                .padding(.vertical, 7)
+                .padding(.horizontal, 10)
+                .glassCapsule()
+                .foregroundStyle(.white.opacity(0.9))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .help(help)
     }
 
-    // MARK: Options (preset + sound)
+    /// Makes the music app follow the timer: it plays during focus and pauses on breaks.
+    private var musicToggle: some View {
+        Button { focus.musicFollowsTimer.toggle() } label: {
+            HStack(spacing: 5) {
+                Image(systemName: focus.musicFollowsTimer ? "checkmark" : "music.note")
+                    .font(.system(size: 9, weight: .bold))
+                Text("Music sync")
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+            }
+            .padding(.vertical, 7)
+            .padding(.horizontal, 10)
+            .background(Capsule().fill(focus.musicFollowsTimer ? tint.opacity(0.28) : Color.white.opacity(0.09)))
+            .overlay(Capsule().strokeBorder(focus.musicFollowsTimer ? tint.opacity(0.7) : Color.white.opacity(0.1), lineWidth: 0.6))
+            .foregroundStyle(focus.musicFollowsTimer ? tint : Color.white.opacity(0.7))
+        }
+        .buttonStyle(PressStyle())
+        .help(focus.musicFollowsTimer
+              ? "On: your music plays while you focus and pauses on breaks. Click to turn off."
+              : "Off. Turn on to play your music while you focus and pause it on breaks.")
+    }
 
-    private var options: some View {
-        HStack(spacing: 10) {
-            Menu {
+    // MARK: Sound row (preset, background sound, volume)
+
+    private var soundRow: some View {
+        HStack(spacing: 8) {
+            presetMenu
+            soundControl
+            volume
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var presetMenu: some View {
+        Menu {
+            Picker("Timer", selection: $focus.presetID) {
                 ForEach(FocusPreset.all) { preset in
-                    Button(preset.name) { focus.presetID = preset.id }
+                    Text("\(preset.name)  ·  \(preset.focusMinutes) min focus, \(preset.breakMinutes) min break").tag(preset.id)
                 }
-            } label: {
-                Label(focus.preset.name, systemImage: "timer")
             }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "timer").font(.system(size: 10))
+                Text(focus.preset.name).font(.system(size: 11, weight: .medium, design: .rounded))
+                chevron
+            }
+            .padding(.vertical, 6)
+            .padding(.horizontal, 10)
+            .glassCapsule()
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Focus and break lengths")
+    }
 
+    private var soundControl: some View {
+        HStack(spacing: 4) {
             Button(action: focus.toggleAmbient) {
-                Image(systemName: focus.isAmbientPlaying ? "pause.circle.fill" : "play.circle.fill")
-                    .font(.system(size: 18))
+                Image(systemName: focus.isAmbientPlaying ? "pause.fill" : "play.fill")
+                    .font(.system(size: 9, weight: .bold))
+                    .frame(width: 22, height: 22)
+                    .background(Circle().fill(focus.isAmbientPlaying ? AnyShapeStyle(tintGradient) : AnyShapeStyle(Color.white.opacity(0.14))))
+                    .foregroundStyle(focus.isAmbientPlaying ? Color.black.opacity(0.85) : Color.white)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             .help(focus.isAmbientPlaying ? "Stop background sound" : "Play background sound")
 
             Menu {
-                ForEach(AmbientSound.allCases) { sound in
-                    Button {
-                        focus.ambientSound = sound
-                    } label: {
-                        Label(sound.rawValue, systemImage: sound.icon)
+                Picker("Sound", selection: $focus.ambientSound) {
+                    Label(AmbientSound.off.rawValue, systemImage: AmbientSound.off.icon).tag(AmbientSound.off)
+                    ForEach(AmbientSound.Category.allCases) { category in
+                        Section(category.rawValue) {
+                            ForEach(AmbientSound.sounds(in: category)) { sound in
+                                Label(sound.note.map { "\(sound.rawValue) (\($0))" } ?? sound.rawValue, systemImage: sound.icon)
+                                    .tag(sound)
+                            }
+                        }
                     }
                 }
+                .pickerStyle(.inline)
+                .labelsHidden()
             } label: {
-                Label(focus.ambientSound.rawValue, systemImage: focus.ambientSound.icon)
+                HStack(spacing: 5) {
+                    Image(systemName: focus.ambientSound.icon).font(.system(size: 10))
+                    Text(focus.ambientSound == .off ? "Background sound" : focus.ambientSound.rawValue)
+                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .lineLimit(1)
+                    chevron
+                }
+                .padding(.trailing, 4)
             }
             .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
             .fixedSize()
-
-            Toggle(isOn: $focus.musicFollowsTimer) {
-                Label("Music", systemImage: "music.note")
-            }
-            .toggleStyle(.button)
-            .controlSize(.small)
-            .help("Play music while focusing and pause it on breaks")
-
-            if focus.ambientSound != .off {
-                Slider(value: $focus.ambientVolume, in: 0...1)
-                    .frame(width: 70)
-                    .controlSize(.mini)
-            }
-            Spacer(minLength: 0)
+            .help("Pick a background sound to play while you focus")
         }
-        .font(.caption)
-        .foregroundStyle(.white)
+        .padding(.vertical, 3)
+        .padding(.leading, 4)
+        .padding(.trailing, 6)
+        .glassCapsule()
+    }
+
+    private var volume: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "speaker.fill").font(.system(size: 9)).foregroundStyle(.secondary)
+            Slider(value: $focus.ambientVolume, in: 0...1)
+                .frame(width: 72)
+                .controlSize(.mini)
+                .tint(.white.opacity(0.85))
+            Image(systemName: "speaker.wave.3.fill").font(.system(size: 9)).foregroundStyle(.secondary)
+        }
+        .opacity(focus.ambientSound == .off ? 0.35 : 1)
+        .disabled(focus.ambientSound == .off)
+        .help("Background sound volume")
+    }
+
+    private var chevron: some View {
+        Image(systemName: "chevron.down")
+            .font(.system(size: 7, weight: .bold))
+            .foregroundStyle(.secondary)
+    }
+}
+
+// MARK: - Styling helpers
+
+private extension View {
+    /// A soft, translucent capsule like the controls in Apple's own apps.
+    func glassCapsule() -> some View {
+        background(Capsule().fill(Color.white.opacity(0.09)))
+            .overlay(Capsule().strokeBorder(Color.white.opacity(0.10), lineWidth: 0.6))
+    }
+}
+
+/// Dims and shrinks slightly while pressed.
+private struct PressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .opacity(configuration.isPressed ? 0.8 : 1)
+            .animation(.snappy(duration: 0.15), value: configuration.isPressed)
     }
 }
 
 #Preview {
-    FocusView().frame(width: 600, height: 150).background(.black)
+    FocusView().frame(width: 620, height: 150).background(.black)
 }

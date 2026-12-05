@@ -656,6 +656,8 @@ class MusicManager: ObservableObject {
 
     /// The last app that reported a song, kept even after the notch forgets the song.
     private var lastSourceBundleID: String?
+    /// True while a closed player is being reopened, so extra clicks don't toggle it back off.
+    private var isRelaunching = false
 
     private static let relaunchableApps: [String: (name: String, script: String)] = [
         "com.apple.Music": ("Music", "tell application \"Music\"\nplay\nreturn player state as string\nend tell"),
@@ -690,11 +692,14 @@ class MusicManager: ObservableObject {
     /// shows a banner without playing anything. Open it and press play ourselves instead.
     /// Returns true when it handled the request.
     private func relaunchLastSourceAndPlay() -> Bool {
-        guard bundleIdentifier == nil, let id = lastSourceBundleID,
+        // After the app quits the system may report an empty bundle id rather than none.
+        guard (bundleIdentifier ?? "").isEmpty, let id = lastSourceBundleID,
               let app = Self.relaunchableApps[id],
               NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty,
               let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return false }
+        isRelaunching = true
         Task {
+            defer { isRelaunching = false }
             let configuration = NSWorkspace.OpenConfiguration()
             configuration.activates = false
             _ = try? await NSWorkspace.shared.openApplication(at: url, configuration: configuration)

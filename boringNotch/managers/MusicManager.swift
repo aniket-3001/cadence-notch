@@ -658,8 +658,8 @@ class MusicManager: ObservableObject {
     private var lastSourceBundleID: String?
 
     private static let relaunchableApps: [String: (name: String, script: String)] = [
-        "com.apple.Music": ("Music", "tell application \"Music\" to play"),
-        "com.spotify.client": ("Spotify", "tell application \"Spotify\" to play"),
+        "com.apple.Music": ("Music", "tell application \"Music\"\nplay\nreturn player state as string\nend tell"),
+        "com.spotify.client": ("Spotify", "tell application \"Spotify\"\nplay\nreturn player state as string\nend tell"),
     ]
 
     /// Clears the song from the notch once the app that was playing it has quit.
@@ -698,9 +698,13 @@ class MusicManager: ObservableObject {
             let configuration = NSWorkspace.OpenConfiguration()
             configuration.activates = false
             _ = try? await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
-            // Give the app a moment to finish starting before asking it to play.
-            try? await Task.sleep(for: .seconds(2))
-            try? await AppleScriptHelper.executeVoid(app.script)
+            // A freshly opened app ignores "play" until it has finished loading, so keep asking
+            // until it reports that it is playing (or give up after about 12 seconds).
+            for _ in 0..<16 {
+                try? await Task.sleep(for: .milliseconds(750))
+                let state = try? await AppleScriptHelper.execute(app.script)?.stringValue
+                if state == "playing" { return }
+            }
         }
         return true
     }

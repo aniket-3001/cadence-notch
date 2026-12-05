@@ -13,6 +13,8 @@ struct NotchSearchField: NSViewRepresentable {
     @Binding var text: String
     var placeholder: String
     var onSubmit: () -> Void
+    /// Bump this number to put the cursor in the field, such as when its surrounding box is clicked.
+    var focusTrigger: Int = 0
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -34,10 +36,17 @@ struct NotchSearchField: NSViewRepresentable {
         context.coordinator.parent = self
         if field.placeholderString != placeholder { field.placeholderString = placeholder }
         if field.stringValue != text { field.stringValue = text }
+        if context.coordinator.lastFocusTrigger != focusTrigger {
+            context.coordinator.lastFocusTrigger = focusTrigger
+            DispatchQueue.main.async {
+                field.mouseDownFocus()
+            }
+        }
     }
 
     final class Coordinator: NSObject, NSTextFieldDelegate {
         var parent: NotchSearchField
+        var lastFocusTrigger = 0
         init(_ parent: NotchSearchField) { self.parent = parent }
 
         func controlTextDidChange(_ notification: Notification) {
@@ -51,7 +60,13 @@ struct NotchSearchField: NSViewRepresentable {
                 return true
             }
             if selector == #selector(NSResponder.cancelOperation(_:)) {
-                control.window?.makeFirstResponder(nil)
+                // Esc clears what was typed first; a second Esc leaves the field.
+                if !textView.string.isEmpty {
+                    textView.string = ""
+                    parent.text = ""
+                } else {
+                    control.window?.makeFirstResponder(nil)
+                }
                 return true
             }
             return false
@@ -118,6 +133,12 @@ final class KeyableTextField: NSTextField {
             holdingInteraction = false
             Task { @MainActor in SharingStateManager.shared.endInteraction() }
         }
+    }
+
+    /// Focuses the field from code, doing what a click on it would do.
+    func mouseDownFocus() {
+        if let panel = window as? BoringNotchSkyLightWindow { panel.allowsKeyboardInput = true }
+        window?.makeFirstResponder(self)
     }
 
     // The notch is not the active app, so the click that focuses the field must also be delivered to it.

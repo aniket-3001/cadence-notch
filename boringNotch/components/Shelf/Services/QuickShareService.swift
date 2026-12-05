@@ -104,6 +104,19 @@ class QuickShareService: ObservableObject {
             }
         }
 
+        // The notch app never takes focus on its own, so without this the picker opens without
+        // the keyboard and Esc does nothing. Come to the front and sit above the notch window.
+        NSApp.activate(ignoringOtherApps: true)
+        panel.level = .mainMenu + 4
+
+        // Esc closes the picker like its Cancel button.
+        let escMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard event.keyCode == 53 else { return event }
+            panel.cancel(nil)
+            return nil
+        }
+        defer { if let escMonitor { NSEvent.removeMonitor(escMonitor) } }
+
         let response = panel.runModal()
         completion(response)
     }

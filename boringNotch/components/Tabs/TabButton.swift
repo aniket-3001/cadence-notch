@@ -20,7 +20,12 @@ struct TabButton: View {
                 .frame(width: 40, height: 26)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(PlainButtonStyle())
+        .buttonStyle(PressableButtonStyle(scale: 0.92))
+        .hoverHighlight(cornerRadius: 13, opacity: selected ? 0 : 0.08)
+        .pointerCursor()
+        .help(label)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 

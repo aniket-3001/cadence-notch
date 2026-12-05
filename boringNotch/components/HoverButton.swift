@@ -11,6 +11,8 @@ struct HoverButton: View {
     var icon: String
     var iconColor: Color = .primary
     var scale: Image.Scale = .medium
+    /// What the button does; shown as a tooltip and read out by VoiceOver.
+    var label: String = ""
     var action: () -> Void
     var contentTransition: ContentTransition = .symbolEffect;
     
@@ -36,7 +38,10 @@ struct HoverButton: View {
                         }
                 }
         }
-        .buttonStyle(PlainButtonStyle())
+        .buttonStyle(PressableButtonStyle(scale: 0.9))
+        .pointerCursor()
+        .help(label)
+        .accessibilityLabel(label)
         // Reach a little past the visible circle so a near miss still counts as a click.
         .contentShape(Rectangle().inset(by: -4))
         .onHover { hovering in

@@ -66,6 +66,8 @@ struct AlbumArtView: View {
                 }
             }
             .buttonStyle(PlainButtonStyle())
+            .pointerCursor()
+            .help("Open the music app")
             .scaleEffect(musicManager.isPlaying ? 1 : 0.85)
             
             albumArtDarkOverlay
@@ -241,23 +243,23 @@ struct MusicControlsView: View {
     private func slotView(for slot: MusicControlButton) -> some View {
         switch slot {
         case .shuffle:
-            HoverButton(icon: "shuffle", iconColor: musicManager.isShuffled ? .red : .primary, scale: .medium) {
+            HoverButton(icon: "shuffle", iconColor: musicManager.isShuffled ? .red : .primary, scale: .medium, label: musicManager.isShuffled ? "Shuffle: on" : "Shuffle: off") {
                 MusicManager.shared.toggleShuffle()
             }
         case .previous:
-            HoverButton(icon: "backward.fill", scale: .medium) {
+            HoverButton(icon: "backward.fill", scale: .medium, label: "Previous song") {
                 MusicManager.shared.previousTrack()
             }
         case .playPause:
-            HoverButton(icon: musicManager.isPlaying ? "pause.fill" : "play.fill", scale: .large) {
+            HoverButton(icon: musicManager.isPlaying ? "pause.fill" : "play.fill", scale: .large, label: musicManager.isPlaying ? "Pause" : "Play") {
                 MusicManager.shared.togglePlay()
             }
         case .next:
-            HoverButton(icon: "forward.fill", scale: .medium) {
+            HoverButton(icon: "forward.fill", scale: .medium, label: "Next song") {
                 MusicManager.shared.nextTrack()
             }
         case .repeatMode:
-            HoverButton(icon: repeatIcon, iconColor: repeatIconColor, scale: .medium) {
+            HoverButton(icon: repeatIcon, iconColor: repeatIconColor, scale: .medium, label: repeatLabel) {
                 MusicManager.shared.toggleRepeat()
             }
         case .volume:
@@ -265,15 +267,23 @@ struct MusicControlsView: View {
         case .favorite:
             FavoriteControlButton()
         case .goBackward:
-            HoverButton(icon: "gobackward.15", scale: .medium) {
+            HoverButton(icon: "gobackward.15", scale: .medium, label: "Back 15 seconds") {
                 MusicManager.shared.skip(seconds: -15)
             }
         case .goForward:
-            HoverButton(icon: "goforward.15", scale: .medium) {
+            HoverButton(icon: "goforward.15", scale: .medium, label: "Forward 15 seconds") {
                 MusicManager.shared.skip(seconds: 15)
             }
         case .none:
             Color.clear.frame(height: 1)
+        }
+    }
+
+    private var repeatLabel: String {
+        switch musicManager.repeatMode {
+        case .off: "Repeat: off"
+        case .all: "Repeat: all"
+        case .one: "Repeat: this song"
         }
     }
 
@@ -302,7 +312,7 @@ struct FavoriteControlButton: View {
     @ObservedObject var musicManager = MusicManager.shared
 
     var body: some View {
-        HoverButton(icon: iconName, iconColor: iconColor, scale: .medium) {
+        HoverButton(icon: iconName, iconColor: iconColor, scale: .medium, label: musicManager.isFavoriteTrack ? "Remove from favorites" : "Add to favorites") {
             MusicManager.shared.toggleFavoriteTrack()
         }
         .disabled(!musicManager.canFavoriteTrack)
@@ -350,7 +360,10 @@ struct VolumeControlView: View {
                     .frame(width: 28, height: 28)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(PlainButtonStyle())
+            .buttonStyle(PressableButtonStyle(scale: 0.9))
+            .pointerCursor()
+            .help(musicManager.volumeControlSupported ? "Volume" : "This app's volume can't be changed from here")
+            .accessibilityLabel("Volume")
             .disabled(!musicManager.volumeControlSupported)
 
             if showVolumeSlider && musicManager.volumeControlSupported {
@@ -557,6 +570,7 @@ struct CustomSlider: View {
             .cornerRadius(height / 2)
             .frame(height: 10)
             .contentShape(Rectangle())
+            .grabCursor()
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { gesture in

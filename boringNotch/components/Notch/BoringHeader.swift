@@ -56,7 +56,10 @@ struct BoringHeader: View {
                                             .imageScale(.medium)
                                     }
                             }
-                            .buttonStyle(PlainButtonStyle())
+                            .buttonStyle(PressableButtonStyle(scale: 0.92))
+                            .pointerCursor()
+                            .help("Mirror: show the camera")
+                            .accessibilityLabel("Mirror")
                         }
                         if Defaults[.settingsIconInNotch] {
                             Button(action: {
@@ -75,7 +78,10 @@ struct BoringHeader: View {
                                             .imageScale(.medium)
                                     }
                             }
-                            .buttonStyle(PlainButtonStyle())
+                            .buttonStyle(PressableButtonStyle(scale: 0.92))
+                            .pointerCursor()
+                            .help("Settings")
+                            .accessibilityLabel("Settings")
                         }
                         if Defaults[.showBatteryIndicator] {
                             BoringBatteryView(

@@ -30,8 +30,7 @@ enum AmbientSound: String, CaseIterable, Identifiable {
     enum Category: String, CaseIterable, Identifiable {
         case nature = "Nature"
         case cozy = "Cozy"
-        case noise = "Noise"
-        case focus = "Focus"
+        case noise = "Noise & tones"
         var id: String { rawValue }
     }
 
@@ -42,7 +41,7 @@ enum AmbientSound: String, CaseIterable, Identifiable {
         case .rain, .forest, .ocean, .stream, .wind, .night: .nature
         case .fireplace, .fan: .cozy
         case .brown, .pink, .white: .noise
-        case .alpha: .focus
+        case .alpha: .noise
         }
     }
 
@@ -68,9 +67,9 @@ enum AmbientSound: String, CaseIterable, Identifiable {
         }
     }
 
-    /// A short note for the picker, where the sound needs one.
+    /// A short note shown as a tooltip while the sound is selected, where it needs one.
     var note: String? {
-        self == .alpha ? "Best with headphones" : nil
+        self == .alpha ? "Alpha waves work best with headphones: each ear hears a slightly different tone." : nil
     }
 
     /// Bundled recording for this sound, if it is a recorded (not synthesised) one.

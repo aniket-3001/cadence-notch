@@ -46,8 +46,10 @@ struct FocusView: View {
         ZStack {
             Circle()
                 .stroke(Color.white.opacity(0.09), lineWidth: 8)
+            // Nothing is drawn until the timer has moved, so no stray dot shows at the start.
+            if focus.progress > 0.004 {
             Circle()
-                .trim(from: 0, to: max(focus.progress, 0.001))
+                .trim(from: 0, to: focus.progress)
                 .stroke(
                     AngularGradient(
                         gradient: Gradient(colors: focus.phase.isBreak
@@ -60,6 +62,7 @@ struct FocusView: View {
                 .rotationEffect(.degrees(-90))
                 .shadow(color: tint.opacity(0.35), radius: 6)
                 .animation(.linear(duration: 0.25), value: focus.progress)
+            }
             VStack(spacing: 3) {
                 Text(timeString)
                     .font(.system(size: 31, weight: .semibold, design: .rounded))
@@ -232,8 +235,7 @@ struct FocusView: View {
                     ForEach(AmbientSound.Category.allCases) { category in
                         Section(category.rawValue) {
                             ForEach(AmbientSound.sounds(in: category)) { sound in
-                                Label(sound.note.map { "\(sound.rawValue) (\($0))" } ?? sound.rawValue, systemImage: sound.icon)
-                                    .tag(sound)
+                                Label(sound.rawValue, systemImage: sound.icon).tag(sound)
                             }
                         }
                     }
@@ -253,7 +255,7 @@ struct FocusView: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
-            .help("Pick a background sound to play while you focus")
+            .help(focus.ambientSound.note ?? "Pick a background sound to play while you focus")
         }
         .padding(.vertical, 3)
         .padding(.leading, 4)

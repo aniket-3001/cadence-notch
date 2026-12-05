@@ -2,7 +2,7 @@
 //  AmbientSoundPlayer.swift
 //  Generates simple looping background sounds for focus sessions.
 //
-//  Noise sounds are synthesised in real time. Rain and forest are CC0 recordings
+//  Most sounds are synthesised in real time (see AmbientSynth.swift). Rain and forest are CC0 recordings
 //  (see Sounds/SOURCES.md) that are decoded once and looped without gaps.
 //  The noise-generation approach is adapted from the MIT-licensed Oak project.
 //
@@ -14,11 +14,41 @@ enum AmbientSound: String, CaseIterable, Identifiable {
     case off = "Off"
     case rain = "Rain"
     case forest = "Forest"
+    case ocean = "Ocean"
+    case stream = "Stream"
+    case wind = "Wind"
+    case night = "Night crickets"
+    case fireplace = "Fireplace"
+    case fan = "Fan"
     case brown = "Brown noise"
     case pink = "Pink noise"
     case white = "White noise"
+    case alpha = "Alpha waves"
 
     var id: String { rawValue }
+
+    enum Category: String, CaseIterable, Identifiable {
+        case nature = "Nature"
+        case cozy = "Cozy"
+        case noise = "Noise"
+        case focus = "Focus"
+        var id: String { rawValue }
+    }
+
+    /// Where the sound sits in the picker. `off` has none.
+    var category: Category? {
+        switch self {
+        case .off: nil
+        case .rain, .forest, .ocean, .stream, .wind, .night: .nature
+        case .fireplace, .fan: .cozy
+        case .brown, .pink, .white: .noise
+        case .alpha: .focus
+        }
+    }
+
+    static func sounds(in category: Category) -> [AmbientSound] {
+        allCases.filter { $0.category == category }
+    }
 
     var icon: String {
         switch self {
@@ -28,7 +58,19 @@ enum AmbientSound: String, CaseIterable, Identifiable {
         case .white: "dot.radiowaves.left.and.right"
         case .rain: "cloud.rain"
         case .forest: "tree"
+        case .ocean: "water.waves"
+        case .stream: "drop"
+        case .wind: "wind"
+        case .night: "moon.stars"
+        case .fireplace: "flame"
+        case .fan: "fan"
+        case .alpha: "brain.head.profile"
         }
+    }
+
+    /// A short note for the picker, where the sound needs one.
+    var note: String? {
+        self == .alpha ? "Best with headphones" : nil
     }
 
     /// Bundled recording for this sound, if it is a recorded (not synthesised) one.
@@ -37,42 +79,6 @@ enum AmbientSound: String, CaseIterable, Identifiable {
         case .rain: Bundle.main.url(forResource: "rain_loop", withExtension: "mp3")
         case .forest: Bundle.main.url(forResource: "forest_ambience", withExtension: "mp3")
         default: nil
-        }
-    }
-}
-
-/// Renders noise on the audio thread. Each instance is owned by exactly one render callback.
-private final class NoiseSource: @unchecked Sendable {
-    private var state: UInt64 = UInt64.random(in: 1...UInt64.max)
-    private var brownLast: Float = 0
-    // Paul Kellet's economy pink-noise filter state
-    private var b0: Float = 0, b1: Float = 0, b2: Float = 0
-
-    private func white() -> Float {
-        state ^= state >> 12
-        state ^= state << 25
-        state ^= state >> 27
-        let unit = Float((state &* 2685821657736338717) >> 40) / Float(0x00FF_FFFF)
-        return unit * 2 - 1
-    }
-
-    func next(_ sound: AmbientSound) -> Float {
-        switch sound {
-        case .off:
-            return 0
-        case .white:
-            return white() * 0.18
-        case .brown:
-            brownLast = (brownLast + 0.02 * white()) / 1.02
-            return max(-1, min(1, brownLast * 3.5)) * 0.5
-        case .pink:
-            let w = white()
-            b0 = 0.99765 * b0 + w * 0.0990460
-            b1 = 0.96300 * b1 + w * 0.2965164
-            b2 = 0.57000 * b2 + w * 1.0526913
-            return (b0 + b1 + b2 + w * 0.1848) * 0.08
-        case .rain, .forest:
-            return 0   // played from recordings, not synthesised
         }
     }
 }
@@ -96,14 +102,15 @@ final class AmbientSoundPlayer {
             return
         }
 
-        let source = NoiseSource()
+        let rate = engine.mainMixerNode.outputFormat(forBus: 0).sampleRate
+        let source = NoiseSource(sampleRate: rate > 0 ? rate : 48_000)
         let node = AVAudioSourceNode { _, _, frameCount, audioBufferList -> OSStatus in
             let buffers = UnsafeMutableAudioBufferListPointer(audioBufferList)
             for frame in 0..<Int(frameCount) {
-                let sample = source.next(sound)
-                for buffer in buffers {
+                let (left, right) = source.next(sound)
+                for (index, buffer) in buffers.enumerated() {
                     let ptr = buffer.mData?.assumingMemoryBound(to: Float.self)
-                    ptr?[frame] = sample
+                    ptr?[frame] = index == 1 ? right : left
                 }
             }
             return noErr

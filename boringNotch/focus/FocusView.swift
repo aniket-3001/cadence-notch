@@ -78,6 +78,9 @@ struct FocusView: View {
         }
         .frame(width: 124, height: 124)
         .padding(4)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(focus.phase.title) timer")
+        .accessibilityValue("\(timeString) remaining")
     }
 
     private var timeString: String {
@@ -214,6 +217,8 @@ struct FocusView: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
+        .modifier(HoverBrighten())
+        .pointerCursor()
         .help("Focus and break lengths")
     }
 
@@ -255,6 +260,8 @@ struct FocusView: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
+            .modifier(HoverBrighten())
+            .pointerCursor()
             .help(focus.ambientSound.note ?? "Pick a background sound to play while you focus")
         }
         .padding(.vertical, 3)
@@ -274,6 +281,7 @@ struct FocusView: View {
         }
         .opacity(focus.ambientSound == .off ? 0.35 : 1)
         .disabled(focus.ambientSound == .off)
+        .grabCursor()
         .help("Background sound volume")
     }
 
@@ -294,7 +302,7 @@ private extension View {
     }
 }
 
-/// Dims and shrinks slightly while pressed.
+/// Hand cursor, a light brighten under the pointer, and a small shrink while pressed.
 private struct PressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -302,6 +310,17 @@ private struct PressStyle: ButtonStyle {
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .opacity(configuration.isPressed ? 0.8 : 1)
             .animation(.snappy(duration: 0.15), value: configuration.isPressed)
+            .modifier(HoverBrighten())
+            .pointerCursor()
+    }
+}
+
+private struct HoverBrighten: ViewModifier {
+    @State private var hovering = false
+    func body(content: Content) -> some View {
+        content
+            .brightness(hovering ? 0.12 : 0)
+            .onHover { inside in withAnimation(.easeOut(duration: 0.12)) { hovering = inside } }
     }
 }
 

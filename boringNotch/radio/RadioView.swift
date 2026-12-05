@@ -9,6 +9,7 @@ struct RadioView: View {
     @ObservedObject private var player = RadioPlayer.shared
     @StateObject private var search: RadioSearchModel
     @EnvironmentObject private var vm: BoringViewModel
+    @State private var focusSearch = 0
 
     @MainActor
     init(search: RadioSearchModel? = nil) {
@@ -49,7 +50,8 @@ struct RadioView: View {
                         .background(Circle().fill(Color.orange))
                         .foregroundStyle(.black)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressableButtonStyle(scale: 0.92))
+                .pointerCursor()
                 .disabled(player.station == nil)
                 .help(player.isPlaying ? "Stop" : "Play")
 
@@ -58,9 +60,12 @@ struct RadioView: View {
                         Image(systemName: player.isFavorite(station) ? "star.fill" : "star")
                             .font(.system(size: 14))
                             .foregroundStyle(player.isFavorite(station) ? .yellow : .white)
+                            .frame(width: 28, height: 28)
+                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
-                    .help("Save to favorites")
+                    .buttonStyle(PressableButtonStyle(scale: 0.88))
+                    .pointerCursor()
+                    .help(player.isFavorite(station) ? "Remove from favorites" : "Save to favorites")
                 }
                 Image(systemName: "speaker.fill").font(.system(size: 9)).foregroundStyle(.gray)
                 Slider(value: $player.volume, in: 0...1)
@@ -95,11 +100,24 @@ struct RadioView: View {
             HStack(spacing: 8) {
                 HStack(spacing: 5) {
                     Image(systemName: "magnifyingglass").font(.system(size: 11)).foregroundStyle(.gray)
-                    NotchSearchField(text: $search.query, placeholder: "Search stations", onSubmit: search.submit)
+                    NotchSearchField(text: $search.query, placeholder: "Search stations",
+                                     onSubmit: search.submit, focusTrigger: focusSearch)
                         .frame(height: 18)
+                    if !search.query.isEmpty {
+                        Button { search.query = "" } label: {
+                            Image(systemName: "xmark.circle.fill").font(.system(size: 11)).foregroundStyle(.gray)
+                                .frame(width: 18, height: 18).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .pointerCursor()
+                        .help("Clear")
+                    }
                 }
                 .padding(.horizontal, 8).padding(.vertical, 3)
                 .background(Capsule().fill(Color.white.opacity(0.12)))
+                .contentShape(Capsule())
+                .onTapGesture { focusSearch += 1 }
+                .textCursor()
                 .frame(width: 150)
                 .onChange(of: search.query) { _, _ in search.queryChanged() }
 
@@ -131,7 +149,8 @@ struct RadioView: View {
             .background(Capsule().fill(isOn ? Color.orange : Color.white.opacity(0.12)))
             .foregroundStyle(isOn ? Color.black : Color.white)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableButtonStyle(scale: 0.95))
+        .pointerCursor()
     }
 
     @ViewBuilder
@@ -174,8 +193,12 @@ struct RadioView: View {
                     Image(systemName: player.isFavorite(station) ? "star.fill" : "star")
                         .font(.system(size: 11))
                         .foregroundStyle(player.isFavorite(station) ? .yellow : .gray)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .pointerCursor()
+                .help(player.isFavorite(station) ? "Remove from favorites" : "Save to favorites")
             }
             .padding(.horizontal, 8).padding(.vertical, 4)
             .background(RoundedRectangle(cornerRadius: 7).fill(isCurrent ? Color.white.opacity(0.12) : Color.clear))
@@ -183,5 +206,7 @@ struct RadioView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .clickableRow(cornerRadius: 7)
+        .help("Play \(station.name)")
     }
 }

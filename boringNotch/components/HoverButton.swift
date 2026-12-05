@@ -37,6 +37,8 @@ struct HoverButton: View {
                 }
         }
         .buttonStyle(PlainButtonStyle())
+        // Reach a little past the visible circle so a near miss still counts as a click.
+        .contentShape(Rectangle().inset(by: -4))
         .onHover { hovering in
             withAnimation(.smooth(duration: 0.3)) {
                 isHovering = hovering

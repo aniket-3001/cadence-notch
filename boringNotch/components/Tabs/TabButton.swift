@@ -15,9 +15,10 @@ struct TabButton: View {
     
     var body: some View {
         Button(action: onClick) {
+            // The whole tab-sized area is clickable, not just the icon's pixels.
             Image(systemName: icon)
-                .padding(.horizontal, 10)
-                .contentShape(Capsule())
+                .frame(width: 40, height: 26)
+                .contentShape(Rectangle())
         }
         .buttonStyle(PlainButtonStyle())
     }

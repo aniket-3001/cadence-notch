@@ -8,17 +8,32 @@ import SwiftUI
 struct SongsView: View {
     @StateObject private var search = SongSearchModel()
     @EnvironmentObject private var vm: BoringViewModel
+    @State private var focusSearch = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(.gray)
-                    NotchSearchField(text: $search.query, placeholder: search.source.placeholder, onSubmit: search.submit)
+                    NotchSearchField(text: $search.query, placeholder: search.source.placeholder,
+                                     onSubmit: search.submit, focusTrigger: focusSearch)
                         .frame(height: 20)
+                    if !search.query.isEmpty {
+                        Button { search.query = "" } label: {
+                            Image(systemName: "xmark.circle.fill").font(.system(size: 12)).foregroundStyle(.gray)
+                                .frame(width: 20, height: 20).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .pointerCursor()
+                        .help("Clear")
+                    }
                 }
                 .padding(.horizontal, 10).padding(.vertical, 4)
                 .background(Capsule().fill(Color.white.opacity(0.12)))
+                // Clicking anywhere in the box starts typing, and the pointer shows a text cursor.
+                .contentShape(Capsule())
+                .onTapGesture { focusSearch += 1 }
+                .textCursor()
                 .onChange(of: search.query) { _, _ in search.queryChanged() }
 
                 sourcePicker
@@ -40,8 +55,11 @@ struct SongsView: View {
             if let playlist = search.openPlaylist {
                 Button { search.closePlaylist() } label: {
                     Label("Playlists", systemImage: "chevron.left").font(.system(size: 10))
+                        .padding(.vertical, 4).padding(.trailing, 6)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).foregroundStyle(.gray)
+                .pointerCursor()
                 Text(playlist.title).font(.system(size: 11, weight: .semibold)).lineLimit(1)
             } else {
                 ForEach(LibrarySection.allCases) { section in
@@ -55,6 +73,8 @@ struct SongsView: View {
                             .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
+                    .clickableRow(cornerRadius: 12, opacity: selected ? 0 : 0.08)
+                    .help(section.label)
                 }
             }
             Spacer(minLength: 0)
@@ -75,6 +95,8 @@ struct SongsView: View {
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .clickableRow(cornerRadius: 12, opacity: selected ? 0 : 0.08)
+                .help("Search \(source.label)")
             }
         }
         .fixedSize()
@@ -139,6 +161,7 @@ struct SongsView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .clickableRow(cornerRadius: 7)
     }
 
     private func row(_ song: SongResult) -> some View {
@@ -163,5 +186,7 @@ struct SongsView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .clickableRow(cornerRadius: 7)
+        .help("Play \(song.title)")
     }
 }

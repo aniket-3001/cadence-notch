@@ -15,9 +15,9 @@ enum SongSource: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .youTubeMusic: "YouTube Music"
-        case .youTubeLibrary: "My Library"
-        case .appleMusicLibrary: "Apple Music"
+        case .youTubeMusic: "YT Search"
+        case .youTubeLibrary: "YT Library"
+        case .appleMusicLibrary: "Apple Library"
         }
     }
 

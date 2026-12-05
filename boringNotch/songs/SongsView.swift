@@ -49,7 +49,7 @@ struct SongsView: View {
                     Button { search.librarySection = section } label: {
                         Text(section.label)
                             .font(.system(size: 10, weight: selected ? .semibold : .regular))
-                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .padding(.horizontal, 10).padding(.vertical, 5)
                             .background(Capsule().fill(selected ? Color.white.opacity(0.22) : Color.white.opacity(0.06)))
                             .foregroundStyle(selected ? Color.white : Color.gray)
                             .contentShape(Capsule())
@@ -69,7 +69,7 @@ struct SongsView: View {
                     Text(source.label)
                         .font(.system(size: 10, weight: selected ? .semibold : .regular))
                         .lineLimit(1)
-                        .padding(.horizontal, 8).padding(.vertical, 4)
+                        .padding(.horizontal, 10).padding(.vertical, 6)
                         .background(Capsule().fill(selected ? Color.white.opacity(0.22) : Color.clear))
                         .foregroundStyle(selected ? Color.white : Color.gray)
                         .contentShape(Capsule())

@@ -298,6 +298,7 @@ private extension View {
 private struct PressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .contentShape(Rectangle().inset(by: -3))
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .opacity(configuration.isPressed ? 0.8 : 1)
             .animation(.snappy(duration: 0.15), value: configuration.isPressed)

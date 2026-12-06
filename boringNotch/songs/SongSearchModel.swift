@@ -149,7 +149,11 @@ final class SongSearchModel: ObservableObject {
 
     func play(_ song: SongResult) {
         // Next and Previous then walk through what's listed, starting from this song.
-        if song.source == .appleMusicLibrary { AppleMusicLibrary.queue = visibleSongs.map(\.id) }
+        if song.source == .appleMusicLibrary {
+            AppleMusicLibrary.queue = visibleSongs.map(\.id)
+        } else {
+            SongQueue.set(visibleSongs, startedWith: song)
+        }
         startedID = song.id
         notice = nil
         Task { [weak self] in

@@ -98,6 +98,22 @@ Cadence has no analytics or accounts. Its network requests are:
 
 To report a problem, see [SECURITY.md](SECURITY.md).
 
+## Development
+
+Run the unit tests with:
+
+```bash
+swift test
+```
+
+They cover the logic that doesn't need the app running: the focus timer cycle and presets, the sound
+synthesis (no invalid or clipping audio, true stereo where intended), the song models, and a check that
+the two copies of the helper protocol stay in step. `Sources/CadenceLogic` holds links to those source
+files, so the tests exercise the same code the app is built from. The app itself still builds from
+`boringNotch.xcodeproj`.
+
+GitHub Actions (`.github/workflows/ci.yml`) runs the tests and an unsigned build on every push and pull request.
+
 ## Credits
 
 Cadence would not exist without:

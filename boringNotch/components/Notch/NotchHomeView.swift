@@ -39,8 +39,7 @@ struct AlbumArtView: View {
     }
 
     private var albumArtBackground: some View {
-        Image(nsImage: musicManager.albumArt)
-            .resizable()
+        SquareArtwork(image: musicManager.albumArt)
             .clipped()
             .clipShape(
                 RoundedRectangle(
@@ -84,9 +83,7 @@ struct AlbumArtView: View {
                 
 
     private var albumArtImage: some View {
-        Image(nsImage: musicManager.albumArt)
-            .resizable()
-            .aspectRatio(1, contentMode: .fit)
+        SquareArtwork(image: musicManager.albumArt)
             .matchedGeometryEffect(id: "albumArt", in: albumArtNamespace)
             .clipped()
             .clipShape(

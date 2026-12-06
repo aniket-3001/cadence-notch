@@ -118,6 +118,13 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
         self.pipeHandler = nil
     }
 
+    /// Stops the helper script that watches what is playing. Called when the app quits, so it
+    /// isn't left running in the background.
+    func shutdown() {
+        streamTask?.cancel()
+        if let process, process.isRunning { process.terminate() }
+    }
+
     // MARK: - Protocol Implementation
     func play() async {
         MRMediaRemoteSendCommandFunction(0, nil)

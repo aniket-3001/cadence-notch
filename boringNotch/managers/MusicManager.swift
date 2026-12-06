@@ -112,6 +112,10 @@ class MusicManager: ObservableObject {
         flipWorkItem?.cancel()
         transitionWorkItem?.cancel()
 
+        // Stop the now-playing helper script explicitly: releasing the controller alone doesn't
+        // always end it, which left a stray background process after quitting.
+        (activeController as? NowPlayingController)?.shutdown()
+
         // Release active controller
         activeController = nil
     }

@@ -758,17 +758,36 @@ class MusicManager: ObservableObject {
         }
     }
 
-    func nextTrack() {
-        Task {
-            if bundleIdentifier == "com.apple.Music", await AppleMusicLibrary.step(1) { return }
-            await activeController?.nextTrack()
-        }
-    }
+    func nextTrack() { stepTrack(1) }
 
-    func previousTrack() {
-        Task {
-            if bundleIdentifier == "com.apple.Music", await AppleMusicLibrary.step(-1) { return }
-            await activeController?.previousTrack()
+    func previousTrack() { stepTrack(-1) }
+
+    /// Ordinary web browsers. Their pages only answer Next and Previous inside a playlist.
+    private static let plainBrowsers: Set<String> = [
+        "com.apple.Safari", "com.google.Chrome", "company.thebrowser.Browser", "org.mozilla.firefox",
+        "com.brave.Browser", "com.microsoft.edgemac", "com.operasoftware.Opera", "com.vivaldi.Vivaldi",
+        "com.kagi.kagimacOS",
+    ]
+
+    private func stepTrack(_ offset: Int) {
+        Task { @MainActor in
+            let bundle = bundleIdentifier ?? ""
+            // Songs picked in the Songs tab: Next and Previous follow the list that was shown.
+            if bundle == "com.apple.Music", await AppleMusicLibrary.step(offset) { return }
+            if bundle == YouTubeMusicLauncher.chromeAppBundleID,
+               await SongQueue.step(offset, playingTitle: songTitle) { return }
+
+            let titleBefore = songTitle
+            if offset > 0 { await activeController?.nextTrack() } else { await activeController?.previousTrack() }
+
+            // A plain video has no next or previous, so the browser ignores the command. Rather
+            // than do nothing, jump 15 seconds ahead, or back (to the start when near it).
+            guard Self.plainBrowsers.contains(bundle) else { return }
+            try? await Task.sleep(for: .milliseconds(900))
+            guard songTitle == titleBefore, bundleIdentifier == bundle else { return }
+            let position = estimatedPlaybackPosition()
+            let target = offset > 0 ? position + 15 : (position <= 15 ? 0 : position - 15)
+            seek(to: min(max(0, target), songDuration))
         }
     }
 

@@ -19,20 +19,22 @@ struct SquareArtwork: View {
     }
 
     var body: some View {
+        // Each layer is an overlay of the same square, so neither can change the other's size.
         Color.clear
             .aspectRatio(1, contentMode: .fit)
             .overlay {
                 if isSquareish {
                     Image(nsImage: image).resizable().scaledToFill()
                 } else {
-                    ZStack {
-                        Image(nsImage: image)
-                            .resizable().scaledToFill()
-                            .blur(radius: 12)
-                            .overlay(Color.black.opacity(0.28))
-                        Image(nsImage: image)
-                            .resizable().scaledToFit()
-                    }
+                    Image(nsImage: image)
+                        .resizable().scaledToFill()
+                        .blur(radius: 12)
+                        .overlay(Color.black.opacity(0.28))
+                }
+            }
+            .overlay {
+                if !isSquareish {
+                    Image(nsImage: image).resizable().scaledToFit()
                 }
             }
             .clipped()

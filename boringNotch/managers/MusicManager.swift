@@ -194,6 +194,11 @@ class MusicManager: ObservableObject {
     // MARK: - Update Methods
     @MainActor
     private func updateFromPlaybackState(_ state: PlaybackState) {
+        // A short clip on a web page (such as a product video) isn't playback worth showing.
+        if PlaybackFilter.isBrowserClip(bundle: state.bundleIdentifier, artist: state.artist, duration: state.duration) {
+            if bundleIdentifier == state.bundleIdentifier { clearSong() }
+            return
+        }
         reclaimNowPlayingIfNeeded(for: state)
         // Check for playback state changes (playing/paused)
         if state.isPlaying != self.isPlaying {
@@ -671,6 +676,11 @@ class MusicManager: ObservableObject {
     /// Clears the song from the notch once the app that was playing it has quit.
     private func sourceAppQuit(_ quitBundleID: String?) {
         guard let quitBundleID, quitBundleID == bundleIdentifier else { return }
+        clearSong()
+    }
+
+    /// Goes back to the idle notch, forgetting the song that was shown.
+    private func clearSong() {
         withAnimation(.smooth) {
             isPlaying = false
             isPlayerIdle = true
@@ -766,13 +776,6 @@ class MusicManager: ObservableObject {
 
     func previousTrack() { stepTrack(-1) }
 
-    /// Ordinary web browsers. Their pages only answer Next and Previous inside a playlist.
-    private static let plainBrowsers: Set<String> = [
-        "com.apple.Safari", "com.google.Chrome", "company.thebrowser.Browser", "org.mozilla.firefox",
-        "com.brave.Browser", "com.microsoft.edgemac", "com.operasoftware.Opera", "com.vivaldi.Vivaldi",
-        "com.kagi.kagimacOS",
-    ]
-
     private func stepTrack(_ offset: Int) {
         Task { @MainActor in
             let bundle = bundleIdentifier ?? ""
@@ -786,7 +789,7 @@ class MusicManager: ObservableObject {
 
             // A plain video has no next or previous, so the browser ignores the command. Rather
             // than do nothing, jump 15 seconds ahead, or back (to the start when near it).
-            guard Self.plainBrowsers.contains(bundle) else { return }
+            guard PlaybackFilter.plainBrowsers.contains(bundle) else { return }
             try? await Task.sleep(for: .milliseconds(900))
             guard songTitle == titleBefore, bundleIdentifier == bundle else { return }
             let position = estimatedPlaybackPosition()

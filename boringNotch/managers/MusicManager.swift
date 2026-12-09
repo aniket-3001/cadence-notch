@@ -260,7 +260,9 @@ class MusicManager: ObservableObject {
         let durationChanged = state.duration != self.songDuration
         let playbackRateChanged = state.playbackRate != self.playbackRate
         let shuffleChanged = state.isShuffled != self.isShuffled
-        let repeatModeChanged = state.repeatMode != self.repeatMode
+        // YouTube Music doesn't report repeat to macOS, so the notch keeps the mode it read from the page.
+        let managesRepeatItself = state.bundleIdentifier == YouTubeMusicLauncher.chromeAppBundleID
+        let repeatModeChanged = !managesRepeatItself && state.repeatMode != self.repeatMode
         let volumeChanged = state.volume != self.volume
         
         if state.title != self.songTitle {
@@ -294,6 +296,7 @@ class MusicManager: ObservableObject {
         if state.bundleIdentifier != self.bundleIdentifier {
             self.bundleIdentifier = state.bundleIdentifier
             if !state.bundleIdentifier.isEmpty { lastSourceBundleID = state.bundleIdentifier }
+            if state.bundleIdentifier == YouTubeMusicLauncher.chromeAppBundleID { syncYouTubeRepeat() }
             // Update volume control support from active controller
             self.volumeControlSupported = activeController?.supportsVolumeControl ?? false
         }
@@ -754,14 +757,85 @@ class MusicManager: ObservableObject {
     }
 
     func toggleShuffle() {
+        // YouTube Music ignores the system's shuffle command; its own button mixes up the queue once.
+        if bundleIdentifier == YouTubeMusicLauncher.chromeAppBundleID {
+            Task { _ = await XPCHelperClient.shared.youTubeMusicShuffle() }
+            return
+        }
+        if bundleIdentifier == Self.appleMusicBundleID {
+            Task { @MainActor in
+                let script = """
+                tell application "Music"
+                    set shuffle enabled to not shuffle enabled
+                    delay 0.4
+                    return shuffle enabled as string
+                end tell
+                """
+                if let on = try? await AppleScriptHelper.execute(script)?.stringValue {
+                    withAnimation(.smooth) { isShuffled = (on == "true") }
+                }
+            }
+            return
+        }
         Task {
             await activeController?.toggleShuffle()
         }
     }
 
     func toggleRepeat() {
+        // YouTube Music ignores the system's repeat command, so press the button on its page instead.
+        if bundleIdentifier == YouTubeMusicLauncher.chromeAppBundleID {
+            Task { @MainActor in
+                if let mode = await XPCHelperClient.shared.youTubeMusicRepeat(press: true) {
+                    withAnimation(.smooth) { repeatMode = Self.repeatMode(fromPlayer: mode) }
+                }
+            }
+            return
+        }
+        // Apple Music reports its repeat setting back to a script, which is more dependable than the system command.
+        if bundleIdentifier == Self.appleMusicBundleID {
+            Task { @MainActor in
+                let script = """
+                tell application "Music"
+                    set current to song repeat as string
+                    if current is "off" then
+                        set song repeat to all
+                    else if current is "all" then
+                        set song repeat to one
+                    else
+                        set song repeat to off
+                    end if
+                    delay 0.4
+                    return song repeat as string
+                end tell
+                """
+                if let mode = try? await AppleScriptHelper.execute(script)?.stringValue {
+                    withAnimation(.smooth) { repeatMode = Self.repeatMode(fromPlayer: mode) }
+                }
+            }
+            return
+        }
         Task {
             await activeController?.toggleRepeat()
+        }
+    }
+
+    private static let appleMusicBundleID = "com.apple.Music"
+
+    private static func repeatMode(fromPlayer mode: String) -> RepeatMode {
+        switch mode {
+        case "all": .all
+        case "one": .one
+        default: .off
+        }
+    }
+
+    /// Shows the repeat setting the YouTube Music page already has, such as one left on from last time.
+    private func syncYouTubeRepeat() {
+        Task { @MainActor in
+            if let mode = await XPCHelperClient.shared.youTubeMusicRepeat(press: false) {
+                repeatMode = Self.repeatMode(fromPlayer: mode)
+            }
         }
     }
     

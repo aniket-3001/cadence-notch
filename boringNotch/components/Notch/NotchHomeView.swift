@@ -240,7 +240,7 @@ struct MusicControlsView: View {
     private func slotView(for slot: MusicControlButton) -> some View {
         switch slot {
         case .shuffle:
-            HoverButton(icon: "shuffle", iconColor: musicManager.isShuffled ? .red : .primary, scale: .medium, label: musicManager.isShuffled ? "Shuffle: on" : "Shuffle: off") {
+            HoverButton(icon: "shuffle", iconColor: musicManager.isShuffled ? .red : .primary, scale: .medium, label: musicManager.bundleIdentifier == YouTubeMusicLauncher.chromeAppBundleID ? "Shuffle the queue" : (musicManager.isShuffled ? "Shuffle: on" : "Shuffle: off")) {
                 MusicManager.shared.toggleShuffle()
             }
         case .previous:

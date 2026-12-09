@@ -34,5 +34,11 @@ import Foundation
     // kind: "songs", "liked", "playlists" or "playlist" (with playlistID). Replies with a JSON array of rows,
     // or nothing if that isn't possible (no YouTube Music window, or Chrome's scripting isn't allowed).
     func youTubeMusicLibrary(kind: String, playlistID: String, with reply: @escaping (String?) -> Void)
+    // YouTube Music doesn't share its repeat setting with macOS. Presses the repeat button on the page (or only
+    // reads it when press is false) and replies "off", "all" or "one", or nothing if the page can't be reached.
+    func youTubeMusicRepeat(press: Bool, with reply: @escaping (String?) -> Void)
+    // Presses the shuffle button on the YouTube Music page, which mixes up the queue once (it has no on/off
+    // state). Replies whether the button was pressed.
+    func youTubeMusicShuffle(with reply: @escaping (Bool) -> Void)
 }
 

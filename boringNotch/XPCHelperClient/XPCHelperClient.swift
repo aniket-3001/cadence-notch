@@ -256,6 +256,34 @@ final class XPCHelperClient: NSObject {
         }
     }
 
+    /// Presses (or just reads) the repeat button of the YouTube Music page. Returns "off", "all" or "one", or nil.
+    nonisolated func youTubeMusicRepeat(press: Bool) async -> String? {
+        do {
+            let service = await MainActor.run { ensureRemoteService() }
+            return try await service.withContinuation { service, continuation in
+                service.youTubeMusicRepeat(press: press) { mode in
+                    continuation.resume(returning: mode)
+                }
+            }
+        } catch {
+            return nil
+        }
+    }
+
+    /// Presses the shuffle button of the YouTube Music page (a one-time reshuffle of its queue).
+    nonisolated func youTubeMusicShuffle() async -> Bool {
+        do {
+            let service = await MainActor.run { ensureRemoteService() }
+            return try await service.withContinuation { service, continuation in
+                service.youTubeMusicShuffle { done in
+                    continuation.resume(returning: done)
+                }
+            }
+        } catch {
+            return false
+        }
+    }
+
     /// One list from the user's YouTube Music library, as rows of text (see the helper), or nil if unavailable.
     nonisolated func youTubeMusicLibrary(kind: String, playlistID: String = "") async -> [[String]]? {
         do {

@@ -143,6 +143,42 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
         }
     }
 
+    /// YouTube Music doesn't tell macOS about its repeat setting, so the notch can't change it the usual way.
+    /// This presses the repeat button on the page (or, with `press` false, only reads it) and replies with the
+    /// mode it is now in: "off", "all" or "one". Replies with nothing if there is no YouTube Music window or
+    /// Chrome's scripting isn't allowed. Needs Chrome's "Allow JavaScript from Apple Events".
+    @objc func youTubeMusicRepeat(press: Bool, with reply: @escaping (String?) -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            func run(_ js: String) -> String? {
+                Self.runAppleScript(Self.onMusicTab("return execute t javascript \"\(Self.escapedForAppleScript(js))\""))
+            }
+            if press {
+                guard run("(function(){var r=document.querySelector('ytmusic-player-bar .repeat');if(!r){return 'none';}r.click();return 'ok';})()") == "ok" else {
+                    reply(nil)
+                    return
+                }
+                // The page changes the button's label a moment after the click.
+                Thread.sleep(forTimeInterval: 0.5)
+            }
+            let label = run("(function(){var r=document.querySelector('ytmusic-player-bar .repeat');return r?(r.getAttribute('title')||''):'none';})()")?.lowercased() ?? ""
+            if label.contains("all") { reply("all") }
+            else if label.contains("one") { reply("one") }
+            else if label.contains("off") { reply("off") }
+            else { reply(nil) }
+        }
+    }
+
+    /// Presses the shuffle button on the YouTube Music page. That page's shuffle isn't an on/off switch: it
+    /// mixes up the queue once and shows no state. Replies whether the button was pressed.
+    @objc func youTubeMusicShuffle(with reply: @escaping (Bool) -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = Self.runAppleScript(Self.onMusicTab("""
+            return execute t javascript "(function(){var s=document.querySelector('ytmusic-player-bar .shuffle');if(!s){return 'none';}s.click();return 'ok';})()"
+            """))
+            reply(result == "ok")
+        }
+    }
+
     /// Reads part of the user's YouTube Music library through the signed-in YouTube Music page, so Cadence
     /// needs no sign-in of its own. `kind` is "songs" (saved songs), "liked" (Liked Music), "playlists" (the
     /// playlist list) or "playlist" (the songs in `playlistID`). Replies with a JSON array of rows, or nothing

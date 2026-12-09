@@ -13,6 +13,8 @@ struct HoverButton: View {
     var scale: Image.Scale = .medium
     /// What the button does; shown as a tooltip and read out by VoiceOver.
     var label: String = ""
+    /// A short mark (such as "1") drawn as a small filled badge on the icon's corner.
+    var badge: String? = nil
     var action: () -> Void
     var contentTransition: ContentTransition = .symbolEffect;
     
@@ -35,6 +37,17 @@ struct HoverButton: View {
                                 .foregroundColor(iconColor)
                                 .contentTransition(contentTransition)
                                 .font(scale == .large ? .largeTitle : .body)
+                                .overlay(alignment: .topTrailing) {
+                                    if let badge {
+                                        Text(badge)
+                                            .font(.system(size: 9, weight: .heavy, design: .rounded))
+                                            .foregroundStyle(.black)
+                                            .frame(width: 12, height: 12)
+                                            .background(Circle().fill(iconColor))
+                                            .offset(x: 6, y: -5)
+                                            .transition(.scale.combined(with: .opacity))
+                                    }
+                                }
                         }
                 }
         }

@@ -256,7 +256,7 @@ struct MusicControlsView: View {
                 MusicManager.shared.nextTrack()
             }
         case .repeatMode:
-            HoverButton(icon: repeatIcon, iconColor: repeatIconColor, scale: .medium, label: repeatLabel) {
+            HoverButton(icon: repeatIcon, iconColor: repeatIconColor, scale: .medium, label: repeatLabel, badge: musicManager.repeatMode == .one ? "1" : nil) {
                 MusicManager.shared.toggleRepeat()
             }
         case .volume:
@@ -291,7 +291,7 @@ struct MusicControlsView: View {
         case .all:
             return "repeat"
         case .one:
-            return "repeat.1"
+            return "repeat"
         }
     }
 

@@ -10,7 +10,7 @@ jobs:
     name: Unit tests
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Run unit tests
         run: swift test
 
@@ -18,7 +18,7 @@ jobs:
     name: Build the app
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build (unsigned, only to check that it compiles)
         run: |
           xcodebuild -project boringNotch.xcodeproj -scheme boringNotch \

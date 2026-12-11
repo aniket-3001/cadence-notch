@@ -30,12 +30,11 @@ body:
   - type: input
     id: version
     attributes:
-      label: Boring Notch Version
+      label: Cadence Version
       description: >-
-        What version of our software are you running? (Go to ✦ in the menu bar >
-        Settings > About). The "Report a Bug" button in the About pane prefills
-        the exact version, build number, and update channel.
-      placeholder: "v2.7.3 (build 274, beta channel)"
+        Which version of Cadence are you running? (Settings > About), or the
+        release you downloaded. If you built it yourself, give the commit.
+      placeholder: "v0.1.0"
     validations:
       required: true
   - type: input
@@ -51,7 +50,7 @@ body:
       label: Music Source? (If relevant)
       description: >-
         If this issue is related to music, what music source did you select in
-        Boring Notch settings?
+        Cadence?
       options:
         - Now Playing
         - Apple Music

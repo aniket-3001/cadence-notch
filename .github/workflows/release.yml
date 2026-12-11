@@ -1,0 +1,53 @@
+name: Release
+
+# Pushing a tag such as v0.1.0 builds Cadence and attaches a download to a GitHub release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run unit tests
+        run: swift test
+
+      - name: Build
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          # Signed ad hoc (no Apple developer account), so the app keeps its sandbox entitlements.
+          xcodebuild -project boringNotch.xcodeproj -scheme boringNotch -configuration Release \
+            -derivedDataPath build CODE_SIGN_IDENTITY="-" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="" \
+            ENABLE_HARDENED_RUNTIME=NO CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
+            MARKETING_VERSION="$VERSION" build
+
+      - name: Check the app is sandboxed
+        run: |
+          APP=build/Build/Products/Release/Cadence.app
+          codesign --verify --deep --strict "$APP"
+          codesign -d --entitlements :- "$APP" 2>/dev/null | grep -q "com.apple.security.app-sandbox" \
+            || { echo "The app lost its sandbox entitlement"; exit 1; }
+          test -d "$APP/Contents/XPCServices/BoringNotchXPCHelper.xpc" \
+            || { echo "The helper is missing from the app"; exit 1; }
+
+      - name: Package
+        run: |
+          NAME="Cadence-${GITHUB_REF_NAME#v}-macOS.zip"
+          ditto -c -k --keepParent build/Build/Products/Release/Cadence.app "$NAME"
+          shasum -a 256 "$NAME" > "$NAME.sha256"
+          echo "ASSET=$NAME" >> "$GITHUB_ENV"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          FLAGS=""
+          case "$GITHUB_REF_NAME" in v0.*) FLAGS="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" "$ASSET" "$ASSET.sha256" \
+            --title "Cadence ${GITHUB_REF_NAME#v}" --generate-notes $FLAGS

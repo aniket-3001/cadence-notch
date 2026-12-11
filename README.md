@@ -1,5 +1,7 @@
 # Cadence
 
+[![CI](https://github.com/aniket-3001/cadence-notch/actions/workflows/ci.yml/badge.svg)](https://github.com/aniket-3001/cadence-notch/actions/workflows/ci.yml) [![Licence: GPL-3.0](https://img.shields.io/badge/licence-GPL--3.0-blue.svg)](LICENSE)
+
 A focus companion that lives in your MacBook's notch: a Pomodoro timer, calm background sounds and music controls, all one hover away.
 
 Cadence is free and open source (GPL-3.0). It is built on top of two great open-source projects (see [Credits](#credits)).
@@ -52,9 +54,23 @@ Cadence is free and open source (GPL-3.0). It is built on top of two great open-
 
 ## Install
 
-There are no prebuilt downloads yet, so build it from source.
+**Requirements:** a Mac running macOS 14 Sonoma or later.
 
-**Requirements:** macOS 14 Sonoma or later, Xcode 16 or later.
+### Download
+
+1. Get the latest `Cadence-<version>-macOS.zip` from the [Releases page](https://github.com/aniket-3001/cadence-notch/releases).
+2. Unzip it and drag **Cadence** into your Applications folder.
+3. Open it. Cadence is not notarized by Apple (that needs a paid developer account), so macOS will refuse the first launch. To allow it, either:
+   - open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to Cadence, or
+   - run `xattr -dr com.apple.quarantine /Applications/Cadence.app` in Terminal, then open it again.
+
+Each release has a `.sha256` file. To check your download, run `shasum -a 256 -c Cadence-<version>-macOS.zip.sha256` in the folder you saved both files to.
+
+Cadence does not check for updates. To update, download the new release.
+
+### Build it yourself
+
+You need Xcode 16 or later.
 
 ```bash
 git clone https://github.com/aniket-3001/cadence-notch.git
@@ -68,10 +84,6 @@ cp -R build/Build/Products/Release/Cadence.app /Applications/
 Then open **Cadence** from Spotlight or `/Applications`.
 
 Build with signing on, as above. Do not add `CODE_SIGNING_ALLOWED=NO`: that strips the app's entitlements, including the macOS sandbox, so the app would run with full access to your files.
-
-The app is not notarized by Apple (that needs a paid developer account), so macOS may warn about an unidentified developer on the first launch. If you built it yourself, you can open it with right-click → Open.
-
-Cadence does not check for updates. To update, pull the latest code and build again.
 
 ## Usage
 
@@ -112,7 +124,7 @@ the two copies of the helper protocol stay in step. `Sources/CadenceLogic` holds
 files, so the tests exercise the same code the app is built from. The app itself still builds from
 `boringNotch.xcodeproj`.
 
-GitHub Actions (`.github/workflows/ci.yml`) runs the tests and an unsigned build on every push and pull request.
+GitHub Actions (`.github/workflows/ci.yml`) runs the tests and an unsigned build on every push and pull request. Pushing a tag such as `v0.1.0` runs `.github/workflows/release.yml`, which builds the app and publishes the download. See [CONTRIBUTING.md](CONTRIBUTING.md) if you want to help.
 
 ## Credits
 
